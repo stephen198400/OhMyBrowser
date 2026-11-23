@@ -62,6 +62,13 @@ enum SidebarMenus {
 
     // MARK: Tabs
 
+    /// Arc 1.173.1's tab menu, read live 19 Nov 2026 (#600), on Today, pinned and folder rows:
+    /// Copy Link, Share ▸ | Change Icon…, Rename…, Mute, Customize Page… (the open tab), Edit Pinned
+    /// Page ▸ (pinned) | Add/Open in Split View, Duplicate, Move to ▸ | Archive Tab (⌥ Archive Other
+    /// Tabs), Archive Tabs Below (⌥ Archive Tabs Above) on Today, Remove Pin on a pinned tab.
+    /// Cra lists Arc's Edit Pinned Page ▸ flat, right after Rename… (#76, pinnedURLItems).
+    /// Cra keeps Use Site Icon and Use Page Title, which have no other way in, beside their rows, and
+    /// adds Cast… after Mute on a web page (tab-menu-cast).
     static func tab(_ m: TabRowModel, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui, actions = list.actions
         let id = m.id
@@ -83,70 +90,74 @@ enum SidebarMenus {
             add(menu, action: "favoriteTab", "Add to Favorites") { store.addToFavorites(id) }
         }
         menu.addItem(.separator())
-        // Arc's Today and pinned tab menus: Change Icon…, as Favorites have it.
-        let favicons = list.favicons
-        add(menu, "Change Icon…") {
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.image]
-            panel.prompt = "Use Icon"
-            panel.message = "Choose an image for \(item.displayTitle)."
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            guard let key = favicons.importCustomIcon(from: url) else { NSSound.beep(); return }
-            let old = store.item(id)?.tab?.customIconKey
-            store.setCustomIcon(key, for: id)
-            if let old { favicons.removeCustomIcon(old) }
-        }
-        if let key = tab.customIconKey {
-            add(menu, "Use Site Icon") {
-                store.setCustomIcon(nil, for: id)
-                favicons.removeCustomIcon(key)
-            }
-        }
+        changeIconItems(menu, id, custom: tab.customIconKey, list: list)
         add(menu, action: "renameTab", "Rename…") { ui.renamingID = id }
         if item.title != nil { add(menu, "Use Page Title") { store.rename(id, to: nil) } }
         if m.pinned { pinnedURLItems(menu, id, navigatedAway: m.navigatedAway, store: store, actions: actions) }
         // Arc: "Add Split View" on the open tab, "Open in Split View" on any other.
-        if store.isSelected(id, window: ui.windowID) {
+        if m.selected {
             add(menu, action: "addSplitView", "Add Split View") { actions.performAction("addSplitView") }
         } else if store.selectedTabID(window: ui.windowID) != nil, store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) {
             add(menu, "Open in Split View") { actions.performAction("openInSplit:\(id.uuidString)") }
         }
-        add(menu, action: "duplicateTab", "Duplicate") { _ = store.duplicateTab(id) }
-        add(menu, action: "copyURL", "Copy Link") { copy(CleanURL.withoutTrackers(tab.url)) }
-        if let url = URL(string: CleanURL.withoutTrackers(tab.url)), url.scheme?.hasPrefix("http") == true {
-            SharePicker.addMenu(to: menu, url: url)
+        add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
+        moveToItems(menu, [id], list: list)
+        menu.addItem(.separator())
+        if m.pinned {
+            // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
+            add(menu, "Remove Pin") { store.archiveTab(id, reason: .manual) }
+        } else {
+            let archive = add(menu, action: "closeTab", "Archive Tab") { actions.closeTab(id) }
+            alternate(add(menu, "Archive Other Tabs", enabled: store.hasTodayTabs(above: id) || store.hasTodayTabs(below: id)) {
+                store.archiveOtherTabs(id)
+            }, of: archive)
+            let below = add(menu, "Archive Tabs Below", enabled: store.hasTodayTabs(below: id)) { store.archiveTabsBelow(id) }
+            alternate(add(menu, "Archive Tabs Above", enabled: store.hasTodayTabs(above: id)) { store.archiveTabsAbove(id) }, of: below)
         }
-        add(menu, action: "muteTab", tab.muted ? "Unmute" : "Mute") {
+        return menu
+    }
+
+    /// Change Icon… (Arc's Emoji | Icon picker, with a picture too; #640), and Use Site Icon while it has
+    /// one: Cra's way back from it beside the picker's Remove.
+    static func changeIconItems(_ menu: NSMenu, _ id: UUID, custom: String?, list: SpaceListView) {
+        if let custom {
+            let store = list.store, favicons = list.favicons
+            add(menu, "Use Site Icon") {
+                store.setCustomIcon(nil, for: id)
+                favicons.removeCustomIcon(custom)
+            }
+        }
+    }
+
+    /// Mute / Unmute. Arc dims Mute while the tab makes no sound (#600): it is on while the page
+    /// plays, and Unmute while the tab is muted.
+    static func muteItem(_ menu: NSMenu, _ id: UUID, _ tab: TabData, ui: SidebarUIState, store: SidebarStore, actions: SidebarActions) {
+        add(menu, action: "muteTab", tab.muted ? "Unmute" : "Mute", enabled: tab.muted || ui.audibleTabIDs.contains(id)) {
             store.setMuted(id, !tab.muted)
             actions.performAction("muteTab:\(id)")
         }
-        if m.pinned, m.navigatedAway {
-            menu.addItem(.separator())
-            add(menu, action: "resetTab", "Back to Pinned Page") { actions.resetPinnedTab(id) }
-        }
-        menu.addItem(.separator())
-        let spaces = submenu(menu, "Move to Space")
+    }
+
+    /// Arc's ⌥ row: shown in place of `primary` while ⌥ is held.
+    private static func alternate(_ item: NSMenuItem, of primary: NSMenuItem) {
+        item.keyEquivalent = primary.keyEquivalent
+        item.keyEquivalentModifierMask = primary.keyEquivalentModifierMask.union(.option)
+        item.isAlternate = true
+    }
+
+    /// Arc's Move to ▸: every space, ✓ on the tab's own, ──, New Space… (which takes the tabs along).
+    private static func moveToItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
+        let store = list.store, ui = list.ui, actions = list.actions
+        let sub = submenu(menu, "Move to")
+        let own = ids.first.flatMap { store.spaceID(ofItem: $0) }
         for s in store.orderedSpaces {
-            add(spaces, SpaceMenuTitle.plain(s.labeled), enabled: !store.isInSpace(id, s.id)) {
-                store.moveTab(id, toSpace: s.id, window: ui.windowID)
+            add(sub, SpaceMenuTitle.plain(s.labeled), on: s.id == own) {
+                guard s.id != own else { return }
+                for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
             }
         }
-        folderItems(menu, [id], list: list)
-        menu.addItem(.separator())
-        if m.pinned {
-            if store.isSelected(id, window: ui.windowID) || ui.loadedTabIDs.contains(id) {
-                add(menu, action: "closeTab", "Close and Keep Pinned") { actions.closeTab(id) }
-            }
-            add(menu, "Archive Tab") { store.archiveTab(id, reason: .manual) }
-        } else {
-            add(menu, action: "closeTab", "Archive") { actions.closeTab(id) }
-            // Arc's Today tab menu: Archive Tab, Archive Tabs Below.
-            if let parent = item.parentID, let rows = store.item(parent)?.children, rows.last != id,
-               store.spaceID(ofItem: id).flatMap(store.space)?.todayContainerID == parent {
-                add(menu, "Archive Tabs Below") { store.archiveTabsBelow(id) }
-            }
-        }
-        return menu
+        sub.addItem(.separator())
+        add(sub, "New Space…") { actions.newSpaceWith(ids) }
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
@@ -186,7 +197,7 @@ enum SidebarMenus {
                         store.selectTab(store.paneID(for: ids[0], in: split) ?? ids[0], window: ui.windowID)
                     }
                 case "duplicate":
-                    add(menu, title) { for id in ids { _ = store.duplicateTab(id) } }
+                    add(menu, title) { for id in ids { store.duplicateTab(id, window: ui.windowID) } }
                 case "moveTo":
                     // Arc: the spaces, the picks' own checked, then New Space… (which takes them along).
                     let sub = submenu(menu, title)
@@ -222,9 +233,11 @@ enum SidebarMenus {
         return menu
     }
 
-    /// The pinned URL's items on pinned tabs and favorites (#54), beside Rename… since they edit
-    /// the same item. Arc puts them in an Edit Pinned Page submenu; Cra lists them flat, as
-    /// Anoninz suggested on PR #55. Replace is greyed out while the tab is on its pinned page.
+    /// The pinned URL's rows on pinned tabs and favorites (#54), right after Rename… since they edit
+    /// the same item. Arc has them in an Edit Pinned Page ▸ submenu; Cra lists them flat to save a
+    /// click, as Anoninz asked on PR #55 (#76, and again on #600 after the Arc row-for-row menus put
+    /// the submenu back; Victor's call, 22 Nov 2026). Replace is dimmed while the tab is on its
+    /// pinned page, as in Arc. Locked by the pinned-url-rows scenario.
     static func pinnedURLItems(_ menu: NSMenu, _ id: UUID, navigatedAway: Bool, store: SidebarStore, actions: SidebarActions) {
         add(menu, "Edit Pinned URL…") { actions.editPinnedURL(id) }
         add(menu, "Replace Pinned URL with Current", enabled: navigatedAway) { store.setPinnedHomeToCurrent(id) }
@@ -278,12 +291,15 @@ enum SidebarMenus {
     /// Arc 1.171's split menu, item for item where Cra has the feature (no Share or Change Icon).
     /// It is pinned by dragging it into Pinned or with Pin Tab (⌘D), not from here.
     static func split(_ m: SplitRowModel, list: SpaceListView) -> NSMenu {
-        split(m.id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: list.store, ui: list.ui, actions: list.actions)
+        split(m.id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: list.store, ui: list.ui, actions: list.actions,
+              window: list.window)
     }
 
-    /// A split's menu, from its sidebar row or its favorite tile.
+    /// A split's menu, from its sidebar row or its favorite tile. `changeIcon` shows the icon picker
+    /// where the split is drawn; a favorite tile has no such row.
     static func split(_ id: UUID, panes: [(id: UUID, title: String)], open: Bool, store: SidebarStore, ui: SidebarUIState,
-                      actions: SidebarActions, leading: (NSMenu) -> Void = { _ in }) -> NSMenu {
+                      actions: SidebarActions, window: NSWindow? = nil, changeIcon: (() -> Void)? = nil,
+                      leading: (NSMenu) -> Void = { _ in }) -> NSMenu {
         let menu = menu()
         leading(menu)
         let children = panes.map(\.id)
@@ -302,13 +318,17 @@ enum SidebarMenus {
         menu.addItem(.separator())
         note(menu, "Tab Options")
         for c in panes {
-            paneItems(submenu(menu, c.title), c.id, store: store, actions: actions)
+            paneItems(submenu(menu, c.title), c.id, store: store, ui: ui, actions: actions)
         }
         menu.addItem(.separator())
-        // Arc's way back to the panes from a renamed split.
-        if store.item(id)?.title != nil { add(menu, "Reset Name and Icon") { store.rename(id, to: nil) } }
+        // Arc's way back to the panes from a renamed split or one with an icon.
+        if store.item(id)?.title != nil || store.item(id)?.split?.icon != SpaceIcon.none {
+            add(menu, "Reset Name and Icon") { store.resetSplitNameAndIcon(id) }
+        }
+        if let changeIcon { add(menu, "Change Icon…") { changeIcon() } }
         add(menu, "Rename…") { ui.renamingID = id }
         menu.addItem(.separator())
+        add(menu, "Duplicate") { store.duplicateSplit(id, window: ui.windowID) }
         let spaces = submenu(menu, "Move to")
         for s in store.orderedSpaces {
             let current = store.isInSpace(id, s.id)
@@ -316,23 +336,38 @@ enum SidebarMenus {
                 if !current { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
             }
         }
+        spaces.addItem(.separator())
+        add(spaces, "New Space…") { actions.newSpaceWith([id]) }
         menu.addItem(.separator())
-        add(menu, "Archive Item") { for c in children { store.archiveTab(c, reason: .manual) } }
+        let archive = add(menu, "Archive Item") { for c in children { store.archiveTab(c, reason: .manual) } }
+        if store.isPinned(id) {
+            if open, let pane = children.first { add(menu, "Close") { actions.closeTab(pane) } }
+        } else if let pane = children.first {
+            alternate(add(menu, "Archive Other Tabs", enabled: store.hasTodayTabs(above: pane) || store.hasTodayTabs(below: pane)) {
+                store.archiveOtherTabs(pane)
+            }, of: archive)
+            let below = add(menu, "Archive Tabs Below", enabled: store.hasTodayTabs(below: pane)) { store.archiveTabsBelow(pane) }
+            alternate(add(menu, "Archive Tabs Above", enabled: store.hasTodayTabs(above: pane)) { store.archiveTabsAbove(pane) }, of: below)
+        }
         return menu
     }
 
-    /// One pane's submenu under "Tab Options" (Arc: childItem(id, …)).
-    private static func paneItems(_ menu: NSMenu, _ id: UUID, store: SidebarStore, actions: SidebarActions) {
+    /// One pane's submenu under "Tab Options" (Arc: childItem(id, …)): Separate from Split View |
+    /// Share ▸, Mute (dimmed while silent), Copy Link, Copy link as Markdown | Archive Item.
+    private static func paneItems(_ menu: NSMenu, _ id: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions) {
         guard let tab = store.item(id)?.tab else { return }
         // No shortcut glyphs: every pane has this submenu, and the keys act on the focused one.
         add(menu, "Separate from Split View") { store.separateFromSplit(id) }
         menu.addItem(.separator())
-        add(menu, tab.muted ? "Unmute" : "Mute") {
+        if let url = URL(string: CleanURL.withoutTrackers(tab.url)), url.scheme?.hasPrefix("http") == true {
+            SharePicker.addMenu(to: menu, url: url)
+        }
+        add(menu, tab.muted ? "Unmute" : "Mute", enabled: tab.muted || ui.audibleTabIDs.contains(id)) {
             store.setMuted(id, !tab.muted)
             actions.performAction("muteTab:\(id)")
         }
         add(menu, "Copy Link") { copy(tab.url) }
-        add(menu, "Copy Link as Markdown") { copy("[\(store.item(id)?.displayTitle ?? tab.savedTitle)](\(tab.url))") }
+        add(menu, "Copy link as Markdown") { copy("[\(store.item(id)?.displayTitle ?? tab.savedTitle)](\(tab.url))") }
         menu.addItem(.separator())
         add(menu, "Archive Item") { store.archiveTab(id, reason: .manual) }
     }

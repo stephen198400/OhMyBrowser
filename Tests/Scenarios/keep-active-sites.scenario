@@ -15,6 +15,10 @@ repeat 6 from://open?url=${PAGE}?n=${i}
 wait 8
 from://debug?freezingState=1
 expect-log freezing state .*kept\.example.* title=Fixture kept: frozen=false .*reasons=.*opted out
+# Chrome freezes background pages one at a time, at its own pace: on a slow runner the quiet page's turn came
+# after the first look. A second look 10 s later counts too, and the kept page stays awake through it.
+wait 10
+cra://debug?freezingState=2
 expect-log freezing state .*n=quiet title=Fixture quiet: frozen=true
 from://debug?sleepTabs=1
 wait 4

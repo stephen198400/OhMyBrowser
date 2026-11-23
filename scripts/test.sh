@@ -19,6 +19,7 @@ suite "Shipped-issue tests" scripts/promises.py
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
+  suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
   suite "Peek dismiss panel" scripts/test-peek-dim-panel.sh
@@ -31,6 +32,7 @@ if [ "${1:-}" != core ]; then
   suite "Store and bookmark import" scripts/test-store.sh
   suite "Policies" scripts/test-policies.sh
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
+  suite "Command bar address selection" scripts/test-field-editor-selection.sh
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Key bindings" scripts/test-key-bindings.sh
   suite "Perf recorder" scripts/test-perf.sh

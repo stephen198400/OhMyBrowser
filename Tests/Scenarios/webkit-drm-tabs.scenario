@@ -10,6 +10,7 @@
 # Picture in Picture while it runs behind your windows.
 budget rss=900 stalls50=40
 pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoPictureInPictureSites": {"localhost": false}}
 
 # A Chromium tab, then a service: WebKit, Safari's user agent, the page's world without Cra's.
 from://open?url=${PAGE}?n=chromium

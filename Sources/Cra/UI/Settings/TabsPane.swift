@@ -31,6 +31,10 @@ struct TabsPane: View {
                                   detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",
                                   isOn: $store.settings.newTabButtonAtTop)
                 SettingsCardDivider()
+                SettingsToggleRow("Translucent sidebar",
+                                  detail: "Let the desktop and page show through the sidebar.",
+                                  isOn: $store.settings.translucentSidebar)
+                SettingsCardDivider()
                 SettingsToggleRow("Folder previews",
                                   detail: "Hover over a closed folder to see the tabs inside it.",
                                   isOn: $store.settings.folderPreviews)
@@ -49,8 +53,19 @@ struct TabsPane: View {
             SettingsHeader("Pages").padding(.top, 20)
             SettingsFeatureCard {
                 SettingsToggleRow("Edge to edge",
-                                  detail: "Pages fill the window, with no margin or rounded corners around them.",
+                                  detail: "Pages fill the window, with no margin.",
                                   isOn: $store.settings.edgeToEdgeContent)
+                SettingsCardDivider()
+                SettingsToggleRow("Rounded corners",
+                                  detail: "Keep the window’s rounded corners in edge-to-edge mode.",
+                                  isOn: $store.settings.edgeToEdgeRoundedCorners)
+                    .disabled(!store.settings.edgeToEdgeContent)
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Text("Margin").font(.system(size: 13))
+                } trailing: {
+                    SettingsMarginSlider(margin: $store.settings.pageMargin, enabled: !store.settings.edgeToEdgeContent)
+                }
                 SettingsCardDivider()
                 SettingsToggleRow("Automatic Picture in Picture",
                                   detail: "Switch away from a tab playing a video and the video keeps playing in a small floating window. A site you set in its site controls keeps its own choice.",
@@ -67,6 +82,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Share Favorites across Spaces",
                                   detail: "Spaces on the same profile show the same Favorites, as in Arc. Turning it on combines their Favorites; turning it off gives each Space its own copy.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
+                SettingsCardDivider()
+                // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
+                SettingsToggleRow("Reopen tabs from this Space only",
+                                  detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
+                                  isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
             }
 
             SettingsHeader("Tab cleanup").padding(.top, 20)

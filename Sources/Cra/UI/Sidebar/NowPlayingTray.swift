@@ -266,7 +266,7 @@ final class NowPlayingTrayView: NSView {
     }
 
     private func setHovered(_ hovered: Bool) {
-        let want = hovered && !order.isEmpty
+        let want = NowPlayingHover.opens(overCards: hovered, cards: order.count, downloadsListOpen: false)
         guard want != expanded else { return }
         expanded = want
         if !want { drawerID = nil }

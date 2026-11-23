@@ -14,6 +14,8 @@ final class SidebarView: NSView {
 
     /// The URL field's sliders button (screen rect), nil while the toolbar has it.
     var siteControlsButtonFrameOnScreen: NSRect? { topBar.siteControlsButtonFrameOnScreen }
+    /// The URL field Arc's address panel hangs from (#663).
+    var addressFrameOnScreen: NSRect? { topBar.addressFrameOnScreen }
     /// The URL field's "Translation Available" (screen rect), nil while it isn't shown (#310).
     var translateFrameOnScreen: NSRect? { topBar.translateFrameOnScreen }
     /// The URL field's "Pop-ups Blocked" (#357), on the translate line's place.
@@ -28,12 +30,14 @@ final class SidebarView: NSView {
     var debugURLFieldState: String { topBar.debugURLFieldState }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
+    var isEditingAddress: Bool { topBar.isEditingAddress }
     /// View ▸ Downloads (⇧⌘J): the header's downloads card, as a click on its button opens it.
     func toggleDownloadsCard() { topBar.toggleDownloadsCard() }
     /// `from://debug?downloadsPanel=1|0|state`: opens or closes the header's downloads card, then its state.
     func debugDownloadsCard(_ op: String) -> String { topBar.debugDownloadsCard(op) }
     func debugURLFieldType(_ text: String, commit: Bool) -> Bool { topBar.debugURLFieldType(text, commit: commit) }
     private let pager: SpacePagerView
+    var pagesMaskTrails: Bool { pager.layer?.mask.map(PagerMask.trails) ?? false }
     private let player: NowPlayingTrayView
     private let bannerHost = UpdateBannerView()
     private let dock: SpaceDockView
@@ -47,6 +51,12 @@ final class SidebarView: NSView {
         return newSpacePlus.debugLine
     }
     private var libraryHost: LibraryView?
+    /// Scenarios (#649): the Library's first download row hovered, its ••• and menu.
+    /// cra://debug?libraryRail=<page>: see LibraryRailView.debug.
+    func debugLibraryRail(page: LibraryPage, hover: Bool?, press: Bool?, done: @escaping (String) -> Void) {
+        guard let libraryHost else { return done("no library") }
+        libraryHost.debugRail(page: page, hover: hover, press: press, done: done)
+    }
     /// Arc's Create a Space page, over the space's column while one is being made.
     private func observeCreation() {
         observeChanges(of: { [ui] in ui.spaceCreation != nil }) { [weak self] on in self?.showCreation(on) }
@@ -383,6 +393,12 @@ final class SidebarTopBarView: NSView {
     /// Downloads, at the row's far right (DownloadsCard), always there.
     private let downloads = SidebarDownloadsControl()
 
+    /// The URL field (screen rect), which Arc's address panel hangs from (#663); nil while it isn't shown.
+    var addressFrameOnScreen: NSRect? {
+        guard !pill.isHiddenOrHasHiddenAncestor, let window else { return nil }
+        return window.convertToScreen(pill.convert(pill.bounds, to: nil))
+    }
+
     /// Where the URL field's sliders button is or appears on hover (screen rect): its last
     /// accessory, 28 pt ending 5 pt in. nil while the field isn't shown (the toolbar has it).
     var siteControlsButtonFrameOnScreen: NSRect? {
@@ -409,6 +425,7 @@ final class SidebarTopBarView: NSView {
     }
     func debugURLFieldType(_ text: String, commit: Bool) -> Bool { !pill.isHidden && pill.debugType(text, commit: commit) }
     func endAddressEditing() { pill.endEditing(commit: false) }
+    var isEditingAddress: Bool { !pill.isHidden && pill.isEditing }
     func toggleDownloadsCard() {
         layoutSubtreeIfNeeded()
         downloads.toggleCard()
@@ -421,6 +438,7 @@ final class SidebarTopBarView: NSView {
             + "row= " + downloads.debugState
     }
     var debugURLFieldState: String { pill.isHidden ? "hidden" : pill.editingText.map { "editing \($0)" } ?? "not editing" }
+
     private var syncQueued = false
 
     var preferredHeight: CGFloat { CraMetrics.titleAreaHeight + (compact ? 2 + pill.height + 8 : 0) }
@@ -490,14 +508,24 @@ final class SidebarTopBarView: NSView {
         }
         pill.isHidden = !compact
         if !compact { pill.endEditing(commit: false) }
-        if compact {
+        let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
+        if compact, let peek {
+            // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
+            let host = URL(string: peek.url)?.host ?? ""
+            let text = peek.url.isEmpty ? "Search or Enter URL…"
+                : host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
+            pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
+                      editInPlace: store.settings.editAddressInPlace, peek: true)
+            pill.onTranslate = {}
+        } else if compact {
             let url = tab?.tab?.url ?? ""
             let host = URL(string: url)?.host ?? ""
             let text = tab == nil ? "Search or Enter URL…" : (host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: ""))
             let ext = ExtensionStore.shared
             let profile = tab.map { store.profileDirectoryName(item: $0.id) }
                 ?? store.profileDirectoryName(space: store.focusedSpaceID(window: ui.windowID))
-            let entries = ext.entries(inProfile: profile)
+            let incognito = tab.map { store.isIncognito(item: $0.id) } ?? store.isIncognito(space: store.focusedSpaceID(window: ui.windowID))
+            let entries = ext.entries(inProfile: profile, incognito: incognito)
             let pinned = ext.pinnedIDs(inProfile: profile).compactMap { id in
                 entries.first { $0.extensionID == id }.map {
                     (id, $0.name, ext.badged(ext.toolbarIcon(for: $0, profile: profile, tab: tab?.id),
@@ -586,6 +614,8 @@ enum ReloadMenu {
 /// The URL pill on the sidebar's second row while the toolbar is hidden.
 final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var actions: SidebarActions?
+    /// The Chromium profile folder its pinned extensions are listed for, for their menus' Unpin (#695).
+    var pinsProfile = "Default"
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
     private let tip: ArcTooltipAnchorView
@@ -596,6 +626,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var colors = SidebarColors()
     private var hasTab = false
     private var url = ""
+    /// The address the field stands for (its tip), for scenarios.
+    var shownURL: String { url }
     private var tabID: UUID?
     /// Settings ▸ Tabs "Edit the address in the sidebar" (#344): a click edits in place.
     private var editInPlace = false
@@ -609,6 +641,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// Scenarios (from://debug?hover=SidebarURLPill): the pill as the pointer leaves it hovered (#293).
     func debugHover() { hovering = true }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
+    /// The field shows a Peek's page (#648): Copy Link is its only accessory.
+    private var showsPeek = false
 
     override init(frame: NSRect) {
         tip = ArcTooltipAnchorView(frame: .zero)
@@ -642,10 +676,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     func show(text: String, url: String, hasTab: Bool, colors: SidebarColors, active: Bool,
               pinned: [(String, String, NSImage?)], protectedMedia: String? = nil, translate: String? = nil,
-              tabID: UUID? = nil, editInPlace: Bool = false) {
-        // Another tab, or the option turned off, ends the edit; the same tab loading keeps it.
+              tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false) {
+        // Another tab, or the option turned off, ends the edit; the same tab loading keeps it. A Peek
+        // passes its own id, so the field going over to it, or back to the tab, ends an edit too (#648).
         if field != nil, tabID != editingTab || !editInPlace { endEditing(commit: false) }
         self.editInPlace = editInPlace
+        showsPeek = peek
         self.url = url
         self.tabID = tabID
         field?.textColor = colors.textPrimary
@@ -685,7 +721,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard showAccessories, hasTab, field == nil, let m = model, let actions else { needsLayout = true; return }
         pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
-        for item in ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width) {
+        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width)
+        for item in showsPeek ? PeekAddress.fieldAccessories(items) : items {
             switch item {
             case .pinnedExtension(let id):
                 let b = ToolbarGlyphButton()
@@ -693,7 +730,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 b.configure(symbol: nil, image: icons[id] ?? nil, help: protectedMedia.map(ExtensionStore.offOnProtectedMedia) ?? "",
                             enabled: protectedMedia == nil, width: 28, iconSize: 16, tint: colors.textSecondary)
                 b.action = { actions.runExtension(id) }
-                b.menuProvider = { ExtensionStore.shared.entries.first { $0.extensionID == id }.map(ExtensionsMenu.iconMenu) }
+                // Arc's menu for the pinned extension (#695).
+                b.menuProvider = { [weak self] in
+                    ExtensionStore.shared.entries.first { $0.extensionID == id }.map {
+                        ExtensionsMenu.actionMenu(for: $0, profile: self?.pinsProfile ?? "Default", open: { actions.openURL($0) })
+                    }
+                }
                 accessories.append(b)
             case .copyURL:
                 let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: .regular, help: "Copy URL (⇧⌘C)", colors: colors) {}
@@ -768,8 +810,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     func click() {
         switch SidebarAddressEdit.click(editInPlace: editInPlace, hasTab: hasTab) {
         case .editInPlace: beginEditing()
-        case .commandBarEditURL: actions?.openCommandBar(.editURL)
-        case .commandBarNewTab: actions?.openCommandBar(.newTab)
+        case .commandBarEditURL: actions?.openAddressPanel(.editURL)
+        case .commandBarNewTab: actions?.openAddressPanel(.newTab)
         }
     }
 
@@ -930,6 +972,8 @@ final class TranslateLineButton: NSView {
 /// space. Widths and what each cell draws come from CraCore's SpaceDock.
 final class SpaceDockView: NSView {
     static let cell = CGSize(width: 34, height: 32)
+    /// The Library button at the dock's left end, a square this wide.
+    static let librarySide: CGFloat = 28
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -1492,7 +1536,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         guard let i = store.spaceOrder.firstIndex(of: spaceID), i < 9 else { return [] }
         return KeyBindingRegistry.shared.action("space\(i + 1)")?.primary?.caps ?? []
     }
-    var badge: String? { store.profile(store.space(spaceID)?.profileID)?.name ?? "Default" }
+    var badge: String? { store.profileName(store.space(spaceID)?.profileID) }
     // Arc 1.171: ~0.62 s after the pointer stops (two 120 Hz recordings, 3 Nov 2026), sooner
     // than a control's tip. Cra's panel takes ~0.07 s more to reach the screen.
     var idleDelay: TimeInterval { 0.55 }

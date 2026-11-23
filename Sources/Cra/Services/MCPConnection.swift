@@ -109,7 +109,7 @@ enum MCPConnection {
                 }
                 // Turned away (Cra is full): the agent got the error, and its log gets the reason.
                 if let refusal {
-                    FileHandle.standardError.write(Data((refusal + "\n").utf8))
+                    _ = write(Data((refusal + "\n").utf8), to: STDERR_FILENO)
                     exit(1)
                 }
                 exit(0)

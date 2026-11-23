@@ -28,6 +28,9 @@ final class SidebarUIState {
     var loadedTabIDs: Set<UUID> = []
     /// Tabs using the camera or microphone (Arc's recording indicator).
     var capturingTabIDs: Set<UUID> = []
+    /// The tabs calls share (Arc's yellow ring, TabSharing), and the ones a call can switch to instead.
+    var sharedTabIDs: Set<UUID> = []
+    var shareInsteadTabIDs: Set<UUID> = []
     /// Tabs an MCP agent works in (MCPServer, MCPAgentPresence.lingers after its last call): a face on the row.
     var agentTabIDs: Set<UUID> = []
     /// Recently audible tabs, held for 2 s after sound stops so the speaker stays steady.
@@ -37,6 +40,9 @@ final class SidebarUIState {
     var canGoBack = false
     var canGoForward = false
     var isLoading = false
+    /// The Peek on screen over this window, if any: with the address in the sidebar the field and its
+    /// ← → ↻ stand for it (PeekAddress, GitHub #648).
+    var peekPage: PeekAddress.Page?
     var isCompact = false
     /// The window is in macOS fullscreen (no traffic lights), not a page's element fullscreen.
     var windowFullscreen = false
@@ -190,6 +196,7 @@ enum SplitDropTarget: Equatable {
 final class SidebarActions {
     var openCommandBar: (CommandBarMode) -> Void = { _ in }
     /// The bar hanging from the toolbar's address, as ⌘L opens it (a click on "Search or Enter URL…").
+    var openAddressPanel: (CommandBarMode) -> Void = { _ in }
     var openCommandBarAttached: (CommandBarMode) -> Void = { _ in }
     var closeTab: (UUID) -> Void = { _ in }
     /// A tab dragged out of every Cra window and let go there (screen point): Arc opens it in a
@@ -229,6 +236,8 @@ final class SidebarActions {
     var closeLibrary: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
+    /// Arc's "Share this tab instead" on a row (TabSharing): the call shares that tab, which shows.
+    var shareTabInstead: (UUID) -> Void = { _ in }
     var separatePinnedTab: (UUID) -> Void = { _ in }
     var editPinnedURL: (UUID) -> Void = { _ in }
     var openURL: (String) -> Void = { _ in }

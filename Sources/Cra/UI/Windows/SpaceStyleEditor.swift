@@ -21,7 +21,8 @@ struct SpaceStyleEditor: View {
         _theme = State(initialValue: theme)
         // A one-colour theme stores its colour twice (a flat fill): one handle on the pad.
         let key = theme.key ?? (theme.solid || Set(theme.colors).count == 1 ? Array(theme.colors.prefix(1)) : theme.colors)
-        _pad = State(initialValue: PadState(key: key, darkKey: theme.dark?.key ?? key, intensity: theme.intensity, noise: theme.noise,
+        _pad = State(initialValue: PadState(key: key, darkKey: theme.dark?.key ?? key,
+                                            wheel: theme.wheel ?? SpaceColorPresets.wheel(of: key), intensity: theme.intensity, noise: theme.noise,
                                             appearance: theme.appearance))
         // The page with the space's colour, else the one shown last (Arc: currentThemeEditorPresetPage).
         let last = UserDefaults.standard.integer(forKey: Self.pageKey)
@@ -35,7 +36,7 @@ struct SpaceStyleEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ColorPad(key: editedKey, appearance: appearance, side: theme == .dia ? nil : pad.appearance == "auto" ? (editsDark ? "dark" : "light") : nil,
+            ColorPad(key: editedKey, wheel: $pad.wheel, appearance: appearance, side: theme == .dia ? nil : pad.appearance == "auto" ? (editsDark ? "dark" : "light") : nil,
                      isDia: theme == .dia) {
                 theme = .dia
                 onChange(theme)
@@ -47,7 +48,7 @@ struct SpaceStyleEditor: View {
                 HStack(spacing: 5.5) {
                     let page = SpaceColorPresets.pages[swatchPage]
                     ForEach(Array(page.swatches.enumerated()), id: \.offset) { i, colors in
-                        Button { editedKey.wrappedValue = colors } label: {
+                        Button { editedKey.wrappedValue = colors; pad.wheel = page.wheel } label: {
                             Circle()
                                 .fill(LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .frame(width: 24, height: 24)
@@ -87,7 +88,7 @@ struct SpaceStyleEditor: View {
     }
 
     private func rebuild(_ p: PadState) {
-        theme = SpaceThemeVariants.theme(key: p.key, darkKey: p.darkKey, intensity: p.intensity, noise: p.noise, appearance: p.appearance)
+        theme = SpaceThemeVariants.theme(key: p.key, darkKey: p.darkKey, intensity: p.intensity, noise: p.noise, appearance: p.appearance, wheel: p.wheel)
         onChange(theme)
     }
 
@@ -152,6 +153,7 @@ struct PadState: Equatable {
     var key: [String]
     /// The dark side's colours (Dark, and Auto while macOS is dark).
     var darkKey: [String]
+    var wheel: SpaceColorWheel.Wheel
     var intensity: Double
     var noise: Double
     /// "auto", "light" or "dark".
@@ -163,6 +165,7 @@ struct PadState: Equatable {
 /// colour follow the first 40° either side; dragging any handle turns the set.
 private struct ColorPad: View {
     @Binding var key: [String]
+    @Binding var wheel: SpaceColorWheel.Wheel
     @Binding var appearance: String
     /// On Auto, which side's colours the pad shows ("light" or "dark"); nil on Light or Dark.
     let side: String?
@@ -248,8 +251,8 @@ private struct ColorPad: View {
                     Spacer()
                     HStack(spacing: 16) {
                         // − takes the last colour too: an empty pad is Arc's colourless theme (#300).
-                        padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(key.count)) { key.removeLast() }
-                        padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(key.count)) { addColor() }
+                        padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(key.count)) { key = SpaceColorWheel.removing(from: key, wheel: wheel) }
+                        padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(key)) { addColor() }
                     }
                     .padding(.bottom, 20)
                 }
@@ -270,27 +273,19 @@ private struct ColorPad: View {
     /// Handle `i` goes under the pointer; the others keep their place around it.
     private func place(handle i: Int, at p: CGPoint, centre c: CGPoint) {
         let dx = p.x - c.x, dy = p.y - c.y
-        var angle = atan2(dy, dx) * 180 / .pi - Self.offset(i)
-        angle = (angle.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        let sat = min(1, hypot(dx, dy) / Self.reach)
-        let count = max(1, key.count)
-        key = (0..<count).map { Self.hex(hue: angle + Self.offset($0), saturation: sat) }
+        let angle = Double(atan2(dy, dx) * 180 / .pi)
+        let saturation = Double(min(1, hypot(dx, dy) / Self.reach))
+        key = SpaceColorWheel.placed(key, handle: i, hue: angle, saturation: saturation, wheel: wheel)
     }
 
     private func addColor() {
-        guard let first = key.first else { return }
-        let (h, s) = Self.wheel(first)
-        key.append(Self.hex(hue: h + Self.offset(key.count), saturation: s))
-    }
-
-    private static func offset(_ i: Int) -> CGFloat { CGFloat(SpaceColorWheel.offset(i)) }
-
-    private static func hex(hue: CGFloat, saturation: CGFloat) -> String {
-        SpaceColorWheel.hex(hue: Double(hue), saturation: Double(saturation), brightness: 0.95)
+        let next = SpaceColorWheel.adding(to: key, wheel: wheel)
+        key = next.key
+        wheel = next.wheel
     }
 
     private static func wheel(_ hex: String) -> (CGFloat, CGFloat) {
-        let w = SpaceColorWheel.hsb(hex)
+        let w = SpaceColorWheel.padHSB(hex)
         return (CGFloat(w.hue), CGFloat(w.saturation))
     }
 

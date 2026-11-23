@@ -48,6 +48,9 @@ public struct ToolbarComposition: Equatable, Sendable {
 
     public var left: [Item] = []
     public var right: [Item] = []
+    /// A right-click (or ⌃-click) on ↻ shows the reload menu (PR #517): every working ↻, a split
+    /// pane's too, whose bar focuses its page as the menu opens so the commands act on that pane.
+    public var reloadMenu = false
 
     /// `hovered`: the pointer is over this bar, which reveals an unfocused pane's controls.
     /// `translatable`: the page offers translation (PageTranslation.offersTranslation).

@@ -1,8 +1,10 @@
 # promise: #387
-# A favorite's right-click menu has Arc's Mute row after Rename… (Arc 1.172's favorite menu: Copy
-# Link, Share ›, Change Icon…, Rename…, Mute, Edit Pinned Page ›, …). Mute silences the page without
-# opening it, and on a muted favorite the row says Unmute and brings the sound back (GitHub #387).
-# The tab rows' menu has had Mute from the start; favorites were missing it.
+# A favorite's right-click menu has Mute after Rename… (Arc 1.173.1's favorite menu: Copy Link, Share ▸ |
+# Change Icon…, Rename…, Mute, Edit Pinned Page ▸ | …; Cra lists Edit Pinned Page's rows flat between
+# Rename… and Mute, #76). Mute silences the page without opening it, and on a
+# muted favorite the row says Unmute and brings the sound back (GitHub #387). As in Arc, Mute is dimmed
+# while the page makes no sound (#600, Victor 19 Nov 2026: menus 1:1 with Arc), so the page plays a
+# quiet tone first (the music-notes recipe).
 budget rss=700 stalls50=10
 seed settings.json {"toolbarDefaultMigrated": true, "showToolbar": false}
 
