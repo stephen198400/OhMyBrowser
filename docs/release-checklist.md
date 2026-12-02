@@ -74,8 +74,33 @@ built release app with a test profile. Note anything that fails in the release's
   with no strip of page colour above it. macOS 26 places the panels right without the fix, so
   FloatingSidebarTests (AppKit's own constraint) and `floating-sidebar-shadow` stand in; ask the reporter.
 
+### Boosts
+
+- **#478:** open a Boost on a page of dark and light text, tint it, then drag the small wheel handle
+  away from the big one: only the small handle moves, dark pixels change hue and light ones keep the
+  big handle's hue. Drag the big handle afterwards: the offset between them stays. The connector
+  follows the orbit and keeps its direction past half a turn. Either dot has three sizes: at rest,
+  larger under the pointer, and largest while held and hovered, with no pointer change. CraCore pins
+  the geometry and the colourize; only the gesture and the hover animation need a person to watch them.
+- **PR #889:** open the Boost editor beside Arc's on the same site, untinted and then tinted: the frame's
+  width and corners, the ring's colours, the dot grid, the faint colour wash on the face and the hairline
+  round each handle look the same. CraCore pins the ring's colour stops; the drawing needs an eye.
+- **The Web Store Boost:** on a new test profile, open an extension's page on chromewebstore.google.com (uBlock
+  Origin Lite): the install button reads "Add to Cra", and no "Switch to Chrome to install extensions and themes"
+  banner shows, as in Arc 1.176.0. Nor does Google's newer "Switch to Chrome?" popup under the account bar, which Arc
+  still shows (Google shows it to a new visitor: clear the test profile's cookies first; turned off, it comes back).
+  Library ▸ Boosts lists "Add to Cra" for the store; its right-click menu has Turn
+  Off and no Rename or Delete, and the Site Control Center's row has no chevron. Turned off, a reload brings the banner
+  and "Add to Chrome" back. CraCore pins the merge, the switch and the script on a stand-in page (BuiltInBoostsTests);
+  google.com's HSTS keeps the store off the scenarios' plain-HTTP server, so the real page needs a person.
+
 ### Sidebar, tabs and the command bar
 
+- **Discussions #637:** with Settings ▸ Tabs ▸ Tab height at 28 pt and Text size at 11 and at 14, a busy sidebar (favorites,
+  pinned folders, a split, a tab playing sound, developer-mode rows with their host line) looks tidy: titles, favicons, the
+  close button and the speaker are centred and not clipped, and dragging either slider changes every open window at once.
+- **#794:** with Japanese (Romaji) input on, the Kana key (or Karabiner's ⌘ tap that sends it) switches to Japanese and Eisu back,
+  in the command bar, a tab's rename field and the find bar as on a web page (kana-key-cra-fields checks the routing).
 - **#483:** with no selected tab and the sidebar saved hidden, it comes straight out floating and
   stays visible when the pointer leaves and when another app comes to the front. Its button switches
   between docked and floating. Open a page: it remains while the pointer is over it, then slides away
@@ -102,6 +127,11 @@ built release app with a test profile. Note anything that fails in the release's
   a quote the page doesn't have says "Quote not found" when the answer is done. Ask a follow-up; past 450 pt the conversation scrolls
   with fades. Esc or ✕ closes it and the next ⌘F starts over. Compare with Arc's card on the same page
   (Arc's own numbers are in arc-reverse-engineering.md; its placement, corner and colours weren't read).
+
+- **#1097, Ask on Page in a Peek:** the same settings, ⇧-click a link to a long article so it opens in a
+  Peek, and ⌘F there: the same card over the Peek's page, top trailing, in the space's colour. Ask a
+  question, then Find on Page: the quote is selected and scrolled to in the Peek, not in the tab behind it.
+  Esc closes the card and leaves the Peek open. `ask-on-page-peek` covers the rest with the test model.
 
 - **#417, Ask on Page follow-ups:** on a long article ask something the page can't answer ("why did el
   salvador succeed?"), then "Summarize the key points of this article in bullet points": the second answer
@@ -193,6 +223,11 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
+  Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
+  browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
+  in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
+  (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
 - **#373:** with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" on (it is off by default), hold ⌥ and ⌘ and
   click a link on a page with the pointer: the link opens in a Little Window and the page stays where it is, from
   a normal tab, a pinned tab, a target=_blank link and a WebKit tab (a DRM site, whose page gets no posted click). With the switch off, ⌥⌘-click opens Split View (#298);
@@ -255,6 +290,9 @@ built release app with a test profile. Note anything that fails in the release's
 - **#354:** on two displays, with another app full screen on the primary one and Cra on the
   other: a link that opens a tab, a ⌘-click that opens one behind, a tab whose page has to load,
   a Peek and DevTools all leave the primary display on its full-screen Space.
+- **#774:** the same two displays: a click on a link that downloads (with and without Ask Where to
+  Save), a page's file picker and an alert leave the primary display on its full-screen Space,
+  and only Cra's download flight shows, no arrow of Chromium's.
 - **#231:** with Keep Cra in the menu bar on, the C shows in the menu bar in light and dark.
   ⌘Q takes the windows and the Dock icon away, and focus goes to the app behind. A full-screen
   window leaves its Space first. ⌥⌘N from another app opens a Little Window at once, with the
@@ -280,6 +318,12 @@ built release app with a test profile. Note anything that fails in the release's
   of youtube.com"; Google's stay in Chromium), the film goes on from where it was, and its quality menu offers
   more than 480p. An ordinary video opened in that tab is Chromium's again, extensions and all.
   The Chromium session is still signed in afterwards.
+- **Widevine that fails** (docs/protected-media.md; it takes an account, which widevine-fails.scenario's Clear Key
+  fixture can't stand in for): signed in in Chromium to a DRM service that isn't listed (Viaplay, Zattoo or RTL+),
+  play a film. Within seconds the tab opens again in WebKit, signed in (cra.log: "Widevine failed on <site>: moves the
+  site to Safari's engine", then "copies N cookies"), "<site> plays with Safari's engine" shows, and the film plays.
+  The Site Control Center's switch off takes it back to Chromium, and playing there again leaves it there. Shaka
+  Player's Widevine demo (shaka-player-demo.appspot.com), which plays in Chromium, doesn't move.
 - **#172:** with a space on its own profile, a Little Window from that space and a Peek from its
   tab see that profile's cookies. The chip names the profile; switching it reloads the page in
   the other profile.
@@ -329,6 +373,8 @@ built release app with a test profile. Note anything that fails in the release's
   Full-page capture shows "Capture in Progress" first. Share keeps the control center open. On
   an https page with a certificate error the lock reads "Not Secure" and opens the certificate
   sheet.
+- **#723:** open the Site Control Center in dark and in light appearance. Its arrow has the panel's
+  colour, with no seam where they meet, and the popover's rounded corners show no square fill behind them.
 
 ### Extensions and developer mode
 
@@ -361,6 +407,10 @@ built release app with a test profile. Note anything that fails in the release's
   and Claude works in it: no "Claude isn't available on this page" and no "Can't reach Claude
   in Chrome". The scenario covers what the extension checks, but only an account gets past
   claude.ai's sign-in.
+- **PR #996:** with Claude's panel open on one tab, switch to another tab: the panel goes, and
+  comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
+  panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
+  extension; only the real one shows what Claude in Chrome sets up.
 
 ### Profiles, privacy, media and the engine
 
@@ -370,6 +420,9 @@ built release app with a test profile. Note anything that fails in the release's
 - **#5:** with Cra running, `ps -axo args | grep 'Cra Helper'`: the renderer, GPU, network,
   storage and audio helpers carry `--seatbelt-client`; only video capture runs without it.
 - **#66:** signed in, a Disney+ title and a Prime Video title both play, in Safari's engine.
+- **#705:** signed in to discord.com and web.whatsapp.com in sidebar tabs, close each with ⌘W, open it again
+  (and once with ⇧⌘T): still signed in. Discord takes its token out of storage while it thinks DevTools are open,
+  which Cra's sidebar makes it think, and puts it back as the tab closes (`site-saves-on-close` pins the mechanism).
 - **#167:** on a Mac whose first language is Simplified Chinese, cra.log says `chromium locale:
   zh-CN` and chrome://version shows `--lang=zh-CN`.
 - **#133:** pick Google in Settings ▸ Privacy ▸ Secure DNS. Without a relaunch, cra.log says
@@ -397,14 +450,31 @@ built release app with a test profile. Note anything that fails in the release's
     screen. (`page-fullscreen-keyboard-lock` presses it; a scenario can't hold a key.)
   - web feature: SaveFrame. Open a PDF (any link to one) and press the viewer's Save button: the file
     saves as a download (or into the save panel with Ask Where to Save Each File on) and shows in the bin.
+  - Download a PDF and an image, open the downloads tray at the sidebar's bottom left and drag each row
+    onto the tab list: the insertion line shows, and let go it opens as a tab there (the PDF in the PDF
+    viewer), behind the page you're on, as in Arc. A .zip dragged the same way is refused. (`drop-file`
+    drops them through `cra://debug`; a scenario can't drive a real drag.)
 - **#272:** download a large file. The bin over the Library button keeps a ring that fills as it
   downloads; right-clicking its row in the tray and on Library ▸ Downloads offers Pause Download and
   Cancel Download, and a paused row reads "Paused". ⌘Q while it runs asks "Downloads in progress";
   Keep browsing keeps it going. Once it finishes, a check replaces the arrow, and its row's menu
   reads Open / Copy <kind>, Show in Finder, Hide from Cra and Move to Trash.
+- **Screenshots in the downloads list:** on a Mac whose screenshots go to the Desktop (the default)
+  and where Cra hasn't been allowed the Desktop yet: launching asks nothing. Open the Library once:
+  macOS asks for Desktop access; allow it. Press ⇧⌘4 and take a screenshot: within a few seconds it is
+  the newest row when you hover the Library button, with its picture, and drags onto a page's upload
+  field. Unticking Screenshots in the Media button's "Show media" menu takes it out.
+  (`downloads-tray-screenshots` covers a screenshot in ~/Pictures; macOS's question needs a person.)
 - **PR #254:** with the release app as the default browser, open a page in Safari on an iPhone
   signed in to the same Apple Account and click the Handoff icon in the Dock. The page opens in
   Cra, in the space Air Traffic Control picks, and not in Safari.
+- **#753, dialog corners on macOS 15:** on a Mac with macOS 15, press ⌘Q (with Ask before quitting on) and open
+  New Profile. No white shows in the dialog's corners: the dark card rounds with the sheet. On macOS 26 they
+  keep Arc's rounder corners. `DialogCornerTests` pins the radius; only macOS 15's own sheet shows the fit.
+- **#745, Handoff to the iPhone:** with the release app in front on a web page, swipe up to the app
+  switcher on an iPhone signed in to the same Apple Account. A Handoff suggestion at the bottom opens
+  that page in the iPhone's default browser. Another tab's page replaces it; an incognito window or a
+  chrome:// page offers none. `handoff-offers-page` pins what Cra offers; only a phone shows it arrives.
 - **#261, #195:** with Stage Manager on, use Cra full screen with 20 or more visited tabs for ten
   minutes. No grey pane flashes and Stage Manager shows no window coming and going. After a
   minute pass, the GPU helper's footprint (`footprint -p <pid>`) still drops as the hidden tabs
@@ -425,3 +495,8 @@ built release app with a test profile. Note anything that fails in the release's
   shows "Synced" on both and never asks which sidebar to keep after the first answer. Needs
   real iCloud: the harness only stands in for a file that is still downloading.
 - **PR #289:** the same with a folder in Dropbox, OneDrive or a similar service instead of iCloud.
+- **Easels in sync:** with a signed build on two Macs and Sync with iCloud on, an easel with a
+  few pictures and captures made on one Mac opens on the other with every picture, within about
+  a minute; a title changed on each Mac shows on both; deleting it in Library ▸ Easels removes it
+  on the other Mac and closes its tab there. Needs real iCloud: the harness doesn't download
+  pictures in a subfolder file by file.

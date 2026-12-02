@@ -65,6 +65,11 @@ struct LinksPane: View {
                 SettingsCardDivider()
                 SettingsToggleRow("Open background tabs below the current tab", detail: "", isOn: $store.settings.backgroundTabsBelowCurrent)
                 SettingsCardDivider()
+                // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).
+                SettingsToggleRow("Group links you ⌘-click",
+                                  detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder; the folder goes away once only one tab is left. Rename the folder to keep it.",
+                                  isOn: $store.settings.groupCommandClickedLinks)
+                SettingsCardDivider()
                 SettingsToggleRow("Allow up to eight Split View panes", detail: "", isOn: $store.settings.splitMorePanes)
                 SettingsCardDivider()
                 SettingsToggleRow("Add middle-clicked links to Split View", detail: "", isOn: $store.settings.splitMiddleClickAddsPane)

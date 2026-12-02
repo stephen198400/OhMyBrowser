@@ -35,9 +35,14 @@ final class ShellView: NSView {
     private(set) var solidDarkGradient = false
     /// Settings ▸ Tabs ▸ "Translucent sidebar" (Ideas #366): SidebarGlass's material in place of Arc's.
     private(set) var glass = false
+    /// A one-colour theme, and macOS's own Dark: an inactive window lays both on Arc's dark grey (#876).
+    private(set) var solidOneColour = false
+    private(set) var macOSDark = false
+    /// What the backdrop layer draws now (cra://debug?themeShown prints its grey).
+    private(set) var drawnBackdrop: SidebarBackdrop?
     /// System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency (or Increase contrast):
     /// AppKit's materials, and Arc's sidebar, go opaque. The backdrop layer path follows (GitHub #156).
-    private var reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    private var reduceTransparency = ReduceTransparency.shared.isOn
     var usesBackdropLayer: Bool { (solidBackdrop || vibrantLight && !vibrantDark) && backdropLayer != nil }
     /// Lifts the dark blur toward Arc's mid-grey base before the gradient goes on.
     let vibrancyLift = NSView()
@@ -264,13 +269,15 @@ final class ShellView: NSView {
     /// A space's theme in one refresh: set one flag at a time, a switch from a vibrant to a solid
     /// space drew a frame with the vibrant calibration (two cra.log lines, dim 0.36 then 0.30).
     func setTheme(vibrantDark: Bool, vibrantLight: Bool, solid: Bool, lightMaterial: Bool = false, darkGradient: Bool = false,
-                  glass: Bool = false) {
+                  glass: Bool = false, oneColour: Bool = false, macOSDark: Bool = false) {
         self.vibrantDark = vibrantDark
         self.vibrantLight = vibrantLight
         solidBackdrop = solid
         solidLightMaterial = lightMaterial
         solidDarkGradient = darkGradient
         self.glass = glass
+        solidOneColour = oneColour
+        self.macOSDark = macOSDark
         refreshLift()
     }
 
@@ -295,6 +302,34 @@ final class ShellView: NSView {
         guard let blur = makeBackdropBlur(radius: 30) else { return [] }
         let tint = makeTintFilters()
         return tint.count == 2 ? [tint[0], blur, tint[1]] : [blur]
+    }
+
+    /// The blurred capture of what is behind the window, as the sidebar's backdrop draws it; nil without
+    /// CABackdropLayer or CAFilter (or with CRA_FLAGS asking for the material). The now-playing cards under the
+    /// translucent sidebar make their own (NowPlayingFillView).
+    static func makeBehindWindowCapture() -> CALayer? {
+        guard FeatureFlags.current.backdrop == .layer,
+              let cls = NSClassFromString("CABackdropLayer") as? CALayer.Type,
+              case let filters = makeBackdropFilters(), !filters.isEmpty else { return nil }
+        let b = cls.init()
+        b.filters = filters
+        b.setValue(backdropScale, forKey: "scale")
+        b.setValue(true, forKey: "windowServerAware")
+        b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
+        // While the window server rebuilds the capture (activation, a Space switch) the
+        // layer showed the stale, unblurred backdrop: the window behind, sharp (GitHub
+        // #83). NSVisualEffectView's own layer allows a substitute colour for that time.
+        if b.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) { b.setValue(true, forKey: "allowsSubstituteColor") }
+        return b
+    }
+
+    /// The desktop's tint (CAChameleonLayer) with the material's colour filters, the full-screen sidebar's backdrop
+    /// and the glass now-playing card's there (NowPlayingFillView); nil without the class.
+    static func makeDesktopTint() -> CALayer? {
+        guard let tintClass = NSClassFromString("CAChameleonLayer") as? CALayer.Type else { return nil }
+        let t = tintClass.init()
+        t.filters = makeTintFilters()
+        return t
     }
 
     /// The hudWindow material's filters on its desktop tint: SDR normalize, saturate 1.6.
@@ -335,7 +370,9 @@ final class ShellView: NSView {
                     reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil,
                     vibrant: .init(dim: t.blurDim, liftTop: t.liftActive, liftBottom: t.liftActiveBottom,
                                    dimInactive: t.blurDimInactive, liftInactive: t.liftInactive),
-                    lightMaterial: solidLightMaterial, darkGradient: solidDarkGradient)
+                    lightMaterial: solidLightMaterial, darkGradient: solidDarkGradient,
+                    oneColour: solidOneColour, macOSDark: macOSDark)
+            drawnBackdrop = backdrop
             dimLayer.opacity = Float(backdrop.dim)
             // The desktop tint stays in the tree, as in AppKit's material: at 0.05 windowed, active or not,
             // and in place of the blur in full screen. Only Reduce transparency takes it out. Inserted
@@ -358,6 +395,7 @@ final class ShellView: NSView {
                 CraLog.note("sidebar backdrop: " + state)
             }
         } else {
+            drawnBackdrop = nil
             backdropHost.isHidden = true
             vibrancyLift.isHidden = false
             vibrancy.isHidden = !(vibrantLight || vibrantDark)
@@ -393,28 +431,13 @@ final class ShellView: NSView {
         // The window server only keeps a behind-window capture live for a layer that is
         // window-server aware in AppKit's capture group (NSVisualEffectView's own settings);
         // without them the blur showed only while the window was redrawing (GitHub #37).
-        if FeatureFlags.current.backdrop == .layer,
-           let cls = NSClassFromString("CABackdropLayer") as? CALayer.Type,
-           case let filters = ShellView.makeBackdropFilters(), !filters.isEmpty {
-            let b = cls.init()
-            b.filters = filters
-            b.setValue(ShellView.backdropScale, forKey: "scale")
-            b.setValue(true, forKey: "windowServerAware")
-            b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
-            // While the window server rebuilds the capture (activation, a Space switch) the
-            // layer showed the stale, unblurred backdrop: the window behind, sharp (GitHub
-            // #83). NSVisualEffectView's own layer allows a substitute colour for that time.
-            if b.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) { b.setValue(true, forKey: "allowsSubstituteColor") }
+        if let b = ShellView.makeBehindWindowCapture() {
             backdropHost.layer?.addSublayer(b)
             backdropLayer = b
             // AppKit's tint carries the material's colour filters, not the blur (hudWindow). Bare,
             // it skipped the SDR normalize and the saturate: the fullscreen sidebar came out greyer
             // than Arc's, and dark on the display in GitHub #132.
-            if let tintClass = NSClassFromString("CAChameleonLayer") as? CALayer.Type {
-                let t = tintClass.init()
-                t.filters = ShellView.makeTintFilters()
-                desktopTintLayer = t
-            }
+            desktopTintLayer = ShellView.makeDesktopTint()
         }
         dimLayer.backgroundColor = NSColor.black.cgColor
         backdropHost.layer?.addSublayer(dimLayer)
@@ -424,9 +447,8 @@ final class ShellView: NSView {
         backdropHost.isHidden = true
         addSubview(backdropHost)
         Self.logBackdropPath(layer: backdropLayer != nil)
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(accessibilityDisplayOptionsChanged),
-            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(accessibilityDisplayOptionsChanged), name: ReduceTransparency.changed, object: nil)
         vibrancyLift.wantsLayer = true
         vibrancyLift.layer?.backgroundColor = NSColor(white: 1, alpha: 0.15).cgColor
         vibrancyLift.isHidden = true
@@ -474,7 +496,7 @@ final class ShellView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func accessibilityDisplayOptionsChanged() {
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let reduce = ReduceTransparency.shared.isOn
         guard reduce != reduceTransparency else { return }
         reduceTransparency = reduce
         refreshLift()
@@ -1099,9 +1121,12 @@ final class ShellView: NSView {
         if floating {
             // The floating sidebar hovers over the page; the card does not move (Arc), until a swipe
             // brings the Library in under it.
-            let m = FloatingSidebarGeometry.margin
+            // It rests Arc's 5 pt in, or on the card's edge at a narrower page margin with the card's
+            // corners, its own never cut inside the card's (FloatingSidebarGeometry.rest, cornerRadius).
+            let m = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fill)
+            let corner = FloatingSidebarGeometry.cornerRadius(rest: m, cardInset: inset, cardRadius: radius)
             return Frames(sidebar: NSRect(x: m, y: m, width: width, height: b.height - 2 * m),
-                          handle: .zero, content: card, cornerRadius: radius, sidebarCorner: 12)
+                          handle: .zero, content: card, cornerRadius: radius, sidebarCorner: corner)
         }
         // Sidebar hidden: Arc keeps the rounded card floating in its inset (measured 25 Oct:
         // card edge 10 pt from the window edge after ⌘S), with a sidebar toggle in the bar.
@@ -1515,6 +1540,8 @@ final class ResizeHandleView: NSView {
     /// pointer, snaps at slow speeds and hides the sidebar when dragged far enough).
     var onResize: ((_ translation: CGFloat, _ speed: CGFloat) -> Void)?
     var onEnd: (() -> Void)?
+    /// A double click on the strip (the sidebar's: Arc's default width, #819). Its press starts no drag.
+    var onDoubleClick: (() -> Void)?
     /// The sidebar's side: on the right a drag toward the window's left makes it wider (#464).
     var side: SidebarSide = .left
     private var lastX: CGFloat = 0
@@ -1549,6 +1576,10 @@ final class ResizeHandleView: NSView {
     private func x(_ event: NSEvent) -> CGFloat { side.place(dx: event.locationInWindow.x) }
 
     override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, let onDoubleClick {
+            onDoubleClick()
+            return
+        }
         lastX = x(event)
         startX = lastX
         lastTime = event.timestamp
@@ -1557,6 +1588,7 @@ final class ResizeHandleView: NSView {
         onBegin?()
     }
     override func mouseDragged(with event: NSEvent) {
+        guard dragging else { return }
         let x = x(event)
         let dt = event.timestamp - lastTime
         // Smoothed like a pan recognizer's velocity, so one quick event doesn't read as a fling.
@@ -1567,6 +1599,7 @@ final class ResizeHandleView: NSView {
         NSCursor.resizeLeftRight.set()
     }
     override func mouseUp(with event: NSEvent) {
+        guard dragging else { return }
         dragging = false
         onEnd?()
         superview?.needsLayout = true
@@ -1575,12 +1608,3 @@ final class ResizeHandleView: NSView {
 }
 
 
-/// Thin vertical grab area on the DevTools divider.
-final class DevToolsResizeHandle: NSView {
-    var onDrag: ((CGFloat) -> Void)?
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-    override func mouseDragged(with event: NSEvent) { onDrag?(event.deltaX) }
-    override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(convert(point, from: superview)) ? self : nil }
-}

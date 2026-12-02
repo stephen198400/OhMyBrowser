@@ -70,12 +70,6 @@ struct SidebarSideTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).sidebarSide == .right)
     }
 
-    /// A feature Arc never had adds nothing to the opt-in report (CONTRIBUTING.md).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theSideIsNeverReported() {
-        var settings = AppSettings()
-        settings.sidebarSide = .right
-    }
-
     // MARK: The hidden sidebar
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/464"), arguments: [(1420.0, true), (1410.0, true), (1409.9, false), (1424.0, true), (1424.1, false), (25.0, false)])

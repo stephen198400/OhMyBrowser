@@ -102,6 +102,7 @@ enum SidebarMenus {
         }
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         moveToItems(menu, [id], list: list)
+        moveToFolderItems(menu, id, list: list)
         menu.addItem(.separator())
         if m.pinned {
             // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
@@ -158,6 +159,26 @@ enum SidebarMenus {
         }
         sub.addItem(.separator())
         add(sub, "New Space…") { actions.newSpaceWith(ids) }
+    }
+
+    /// Move to Folder ▸ on a tab (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had Move to for
+    /// spaces, Zen's has this): the folders of the tab's space, each nested one indented under its parent
+    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place.
+    private static func moveToFolderItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
+        let store = list.store, ui = list.ui
+        guard let space = store.spaceID(ofItem: id).flatMap(store.space) else { return }
+        let sub = submenu(menu, "Move to Folder")
+        let moving = store.splitContaining(id)?.id ?? id
+        let current = store.item(moving)?.parentID
+        for target in FolderMoveTarget.menu(in: space, children: { store.children(of: $0) }) {
+            let row = add(sub, target.name, on: target.folderID == current) {
+                guard target.folderID != current else { return }
+                _ = store.moveTabToFolder(id, folder: target.folderID, window: ui.windowID)
+            }
+            row.indentationLevel = target.depth
+        }
+        if !sub.items.isEmpty { sub.addItem(.separator()) }
+        add(sub, "New Folder") { ui.renamingID = store.createFolder(with: [moving]).id }
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
@@ -288,8 +309,11 @@ enum SidebarMenus {
 
     // MARK: Splits
 
-    /// Arc 1.171's split menu, item for item where Cra has the feature (no Share or Change Icon).
-    /// It is pinned by dragging it into Pinned or with Pin Tab (⌘D), not from here.
+    /// Arc 1.173.1's split menu, read live 19 Nov 2026 (#600): Share Split View… | Separate All Tabs,
+    /// Add Tab…, Convert to Vertical/Horizontal Split View | Tab Options, a submenu per pane | Reset
+    /// Name and Icon (named or with an icon), Change Icon…, Rename… | Duplicate, Move to ▸ | in Today
+    /// Archive Item (⌥ Archive Other Tabs) and Archive Tabs Below (⌥ Archive Tabs Above), pinned
+    /// Archive Item and Close while it's open. It is pinned with Pin Tab (⌘D) or by dragging.
     static func split(_ m: SplitRowModel, list: SpaceListView) -> NSMenu {
         split(m.id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: list.store, ui: list.ui, actions: list.actions,
               window: list.window)
@@ -393,7 +417,7 @@ enum SidebarMenus {
             add(menu, action: "clearToday") { store.clearToday(space, playing: list.ui.audibleTabIDs) }
         }
         if let s = store.space(space) {
-            add(menu, action: "editSpace") { actions.editSpace(s) }
+            add(menu, action: "renameSpace") { actions.renameSpace(s) }
         }
         // With the header hidden (one space), its menu items live here.
         if SidebarStore.showsSpaceHeaderRow, store.hidesSpaceHeader(space) {

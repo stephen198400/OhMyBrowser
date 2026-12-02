@@ -1,10 +1,11 @@
 {
+  "adAwayEnabled" : true,
+  "anudeepEnabled" : true,
   "askOnPage" : false,
   "autoArchive" : "thirtyDays",
   "autoArchiveDays" : 90,
   "autoArchiveEnabled" : true,
   "autoPictureInPicture" : true,
-  "blockAdsAndTrackers" : true,
   "chromeEngine" : true,
   "defaultLinkDestination" : {
     "littleWindow" : {
@@ -42,6 +43,7 @@
   "peekOnShiftClick" : true,
   "perfHidesSiteNames" : false,
   "perfRecording" : false,
+  "personalFiltersEnabled" : true,
   "searchEngine" : "bing",
   "searchSuggestions" : true,
   "showSpaceHeaderOnSingleSpace" : true,

@@ -27,6 +27,10 @@ final class DownloadHistory {
     }
 
     private(set) var live: [Live] = []
+    /// Screenshots the system took lately, listed with the downloads in the hover list (ScreenshotWatcher).
+    var screenshots: [Entry] = []
+    /// Hide from Cra on a screenshot: it stays off the list and Library ▸ Media.
+    @ObservationIgnored var hideScreenshot: (String) -> Void = { _ in }
     /// When a download last stopped running (finished, failed or cancelled), for the bin.
     @ObservationIgnored private(set) var lastEnded: Date?
 
@@ -53,12 +57,12 @@ final class DownloadHistory {
     var hasRunningDownloads: Bool { live.contains(where: \.running) }
 
     /// The ring on the Library button: the running downloads' progress together (#272).
-    var progress: Double? { DownloadList.progress(live) }
+    func progress(incognito: Bool = false) -> Double? { DownloadList.progress(live.filter { $0.incognito == incognito }) }
 
     /// Chromium's report on a download: running ones update their row, a finished one leaves for
     /// `add(path:)`, a failed or cancelled one stays listed for this session.
     func report(id: UInt32, name: String, path: String, received: Int64, total: Int64, percent: Int,
-                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, now: Date = Date()) {
+                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, incognito: Bool = false, now: Date = Date()) {
         if complete {
             if live.contains(where: { $0.id == id }) { lastEnded = now }
             live.removeAll { $0.id == id }
@@ -67,10 +71,12 @@ final class DownloadHistory {
         if (failed || cancelled), live.first(where: { $0.id == id })?.running ?? true { lastEnded = now }
         var l = live.first { $0.id == id } ?? Live(id: id, name: name, path: path, started: now, received: received, total: total,
                                                     percent: percent, updated: now)
+        l.incognito = incognito
         if l.sampleAt == .distantPast {
             (l.sampleBytes, l.sampleAt) = (received, now)
         } else if let speed = DownloadRow.speed(fromBytes: l.sampleBytes, at: l.sampleAt, toBytes: received, at: now) {
-            l.bytesPerSecond = speed
+            // Steadied, so the time left counts down rather than jumping with each sample (#898).
+            l.bytesPerSecond = DownloadRow.smoothed(l.bytesPerSecond, speed)
             (l.sampleBytes, l.sampleAt) = (received, now)
         }
         l.updated = now
@@ -103,9 +109,12 @@ final class DownloadHistory {
     /// Arc's Hide from Arc: the row leaves both lists, the file stays where it is.
     func hide(_ row: Listed) {
         switch row {
+        case .finished(let e) where isScreenshot(e):
+            screenshots.removeAll { $0.id == e.id }
+            hideScreenshot(e.path)
         case .finished(let e):
             entries.removeAll { $0.id == e.id }
-            file.save(entries)
+            file.save(DownloadList.saved(entries))
         case .live(let l):
             live.removeAll { $0.id == l.id }
         }
@@ -115,16 +124,26 @@ final class DownloadHistory {
     func moveToTrash(_ e: Entry) {
         NSWorkspace.shared.recycle([URL(fileURLWithPath: e.path)]) { [weak self] _, error in
             guard error == nil else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.hide(.finished(e)) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.isScreenshot(e) { self.screenshots.removeAll { $0.id == e.id } } else { self.hide(.finished(e)) }
+                }
+            }
         }
     }
 
+    /// A row the screenshot feed put there, not a download.
+    func isScreenshot(_ e: Entry) -> Bool { screenshots.contains { $0.id == e.id } }
+
     @discardableResult
-    func add(path: String, profile: String? = nil) -> Entry {
-        let entry = Entry(id: UUID(), path: path, date: Date(), profile: profile)
+    /// An incognito download is listed for this session only, in incognito windows, and never saved (#899).
+    func add(path: String, profile: String? = nil, incognito: Bool = false) -> Entry {
+        let entry = Entry(id: UUID(), path: path, date: Date(), profile: profile, incognito: incognito)
         entries.append(entry)
         if entries.count > 200 { entries.removeFirst(entries.count - 200) }
-        file.save(entries)
+        whereFroms[path] = nil
+        file.save(DownloadList.saved(entries))
         return entry
     }
 
@@ -133,7 +152,27 @@ final class DownloadHistory {
         guard let i = entries.lastIndex(where: { $0.path == old && (id == nil || $0.id == id) }) else { return }
         entries[i].path = new
         thumbnails[new] = thumbnails.removeValue(forKey: old)
-        file.save(entries)
+        file.save(DownloadList.saved(entries))
+    }
+
+    /// Where a file came from, as Chromium leaves it on the file (kMDItemWhereFroms: the download's address,
+    /// then the page's), for Library ▸ Downloads' "Movie from pixabay.com" (#898). Read once per path.
+    func whereFroms(for path: String) -> [String] {
+        if let known = whereFroms[path] { return known }
+        let read = Self.readWhereFroms(path)
+        whereFroms[path] = read
+        return read
+    }
+    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
+
+    nonisolated static func readWhereFroms(_ path: String) -> [String] {
+        let name = "com.apple.metadata:kMDItemWhereFroms"
+        let size = getxattr(path, name, nil, 0, 0, 0)
+        guard size > 0, size < 64 * 1024 else { return [] }
+        var data = Data(count: size)
+        let got = data.withUnsafeMutableBytes { getxattr(path, name, $0.baseAddress, size, 0, 0) }
+        guard got == size else { return [] }
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String] ?? []
     }
 
     /// Async renames retain the original row's identity, never whichever row now owns its path.
@@ -141,7 +180,7 @@ final class DownloadHistory {
         guard let i = entries.firstIndex(where: { $0.id == id && $0.path == old }) else { return }
         entries[i].path = new
         thumbnails[new] = thumbnails.removeValue(forKey: old)
-        file.save(entries)
+        file.save(DownloadList.saved(entries))
     }
 
     func thumbnail(for path: String) -> NSImage? {

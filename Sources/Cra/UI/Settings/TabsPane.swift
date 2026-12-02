@@ -43,11 +43,50 @@ struct TabsPane: View {
                                   detail: "The open favorite gets a rim in its logo’s colors instead of a plain one.",
                                   isOn: $store.settings.favoriteLogoOutline)
                 SettingsCardDivider()
+                // Discussions #988 (tronic1983), not in Arc: denser favorites, pinned extensions and space dock (TabSize.narrow).
+                SettingsToggleRow("Fit more in a narrow sidebar",
+                                  detail: "Favorites stay four to a row as small squares, pinned extensions sit closer together, and the spaces at the bottom of the sidebar show their icons, smaller, instead of turning into dots.",
+                                  isOn: $store.settings.narrowSidebar)
+                SettingsCardDivider()
+                // GitHub #971, not in Arc (Dia has it): open folders on cards (SidebarFolderCards).
+                SettingsToggleRow("Open folders on cards",
+                                  detail: "An open folder and its tabs sit on a rounded card, so you can see where the folder ends.",
+                                  isOn: $store.settings.folderCards)
+                SettingsCardDivider()
+                // Discussions #637, not in Arc: the sidebar's rows and their titles (TabSize).
+                SettingsPlainRow("Tab height",
+                                 detail: "How tall tabs and folders are in the sidebar, from 28 pt to Arc’s 40 pt.",
+                                 trailing: { SettingsPointsSlider("Tab height", value: $store.settings.tabHeight,
+                                                                  range: TabSize.heightRange, clamp: TabSize.clampedHeight) })
+                SettingsCardDivider()
+                SettingsPlainRow("Text size",
+                                 detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to Arc’s 14 pt.",
+                                 trailing: { SettingsPointsSlider("Text size", value: $store.settings.tabTextSize,
+                                                                  range: TabSize.textRange, clamp: TabSize.clampedText) })
+                SettingsCardDivider()
                 // Arc's single-space mode ("Hide Space Header" on the space's menu), for people who
                 // don't use spaces.
                 SettingsToggleRow("Space header with one space",
                                   detail: "Show the space’s name at the top and its icon at the bottom of the sidebar, even while you have only one space.",
                                   isOn: $store.settings.showSpaceHeaderOnSingleSpace)
+                SettingsCardDivider()
+                // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
+                SettingsToggleRow("Sidebar on the right",
+                                  detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window.",
+                                  isOn: Binding(get: { store.settings.sidebarSide == .right },
+                                                set: { store.settings.sidebarSide = $0 ? .right : .left }))
+                SettingsCardDivider()
+                // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
+                SettingsToggleRow("Player in the space’s colour",
+                                  detail: "The now-playing player at the bottom of the sidebar takes your space’s colour instead of white or black.",
+                                  isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
+                                                set: { store.settings.nowPlayingTint = $0 ? .theme : .arc }))
+                SettingsCardDivider()
+                // Discussion #761, not in Arc: the island player (NowPlayingStyle).
+                SettingsToggleRow("Player with artwork",
+                                  detail: "The now-playing player becomes a slim bar with the artwork, title and artist of what’s playing.",
+                                  isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
+                                                set: { store.settings.nowPlayingStyle = $0 ? .island : .arc }))
             }
 
             SettingsHeader("Pages").padding(.top, 20)
@@ -70,6 +109,13 @@ struct TabsPane: View {
                 SettingsToggleRow("Automatic Picture in Picture",
                                   detail: "Switch away from a tab playing a video and the video keeps playing in a small floating window. A site you set in its site controls keeps its own choice.",
                                   isOn: $store.settings.autoPictureInPicture)
+                // GitHub #1044, not in Arc: the video follows you to another space too.
+                if store.settings.autoPictureInPicture {
+                    SettingsCardDivider()
+                    SettingsToggleRow("Also when you switch to another space",
+                                      detail: "The video keeps playing in its floating window when you switch spaces, not only tabs.",
+                                      isOn: $store.settings.autoPictureInPictureOnSpaceSwitch)
+                }
             }
 
             SettingsHeader("Tabs and Favorites").padding(.top, 20)
@@ -87,6 +133,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reopen tabs from this Space only",
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
+                SettingsCardDivider()
+                // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
+                SettingsToggleRow("Switch tabs from behind other apps",
+                                  detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
+                                  isOn: $store.settings.switchTabsFromBehind)
             }
 
             SettingsHeader("Tab cleanup").padding(.top, 20)

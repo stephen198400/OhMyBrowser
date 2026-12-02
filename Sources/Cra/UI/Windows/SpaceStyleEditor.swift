@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Arc 1.171's theme editor (SpaceStyleEditor), which Edit Theme Color… opens beside the
-/// sidebar and the Edit Space sheet shows inline. Measured from 2x captures of an offline Arc
+/// sidebar and the New Space sheet shows inline. Measured from 2x captures of an offline Arc
 /// (1 Nov): a 355 × 503 pt card, the window behind it darkened by ~58%; a 340 pt dotted colour pad
 /// with Auto / Light / Dark on top and − / + (none to three colours; none is Arc's colourless
 /// theme, SpaceThemeVariants.colourless) at the bottom; nine swatches
@@ -16,8 +16,17 @@ struct SpaceStyleEditor: View {
     @State private var theme: SpaceTheme
     @State private var pad: PadState
     let onChange: (SpaceTheme) -> Void
+    /// In its own panel over the window the card is see-through, over a blur of the page behind it that the panel
+    /// puts under it (ThemeEditorCard, #942); inline in the New Space sheet or beside Create a Space it is the theme
+    /// alone.
+    let blursBehind: Bool
+    /// Told whether the card is light, as it opens and as the sun and moon change it, for the blur under it.
+    var onLightCard: (Bool) -> Void = { _ in }
 
-    init(theme: SpaceTheme, onChange: @escaping (SpaceTheme) -> Void) {
+    init(theme: SpaceTheme, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
+         onChange: @escaping (SpaceTheme) -> Void) {
+        self.blursBehind = blursBehind
+        self.onLightCard = onLightCard
         _theme = State(initialValue: theme)
         // A one-colour theme stores its colour twice (a flat fill): one handle on the pad.
         let key = theme.key ?? (theme.solid || Set(theme.colors).count == 1 ? Array(theme.colors.prefix(1)) : theme.colors)
@@ -76,12 +85,16 @@ struct SpaceStyleEditor: View {
         .frame(width: 355, height: 503)
         // The space's own theme, darkened ~58% (Arc: #CDC2A5 behind → #554F37).
         .background(
+            // Over the panel's blur, at the opacity that leaves as much of the page showing as Arc's (#942).
             ZStack {
                 SpaceBackground(palette: theme.palette)
                 Color.black.opacity(0.58)
             }
+            .opacity(blursBehind ? ThemeEditorCard.tint : 1)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         )
+        // From's card is always the dark one, so the blur under it is too.
+        .onAppear { onLightCard(false) }
         .environment(\.colorScheme, .dark)
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.
         .onChange(of: pad) { _, p in rebuild(p) }
@@ -160,9 +173,12 @@ struct PadState: Equatable {
     var appearance: String
 }
 
-/// The dotted pad, a colour wheel: a handle's angle (clockwise from three o'clock) is its hue and its
-/// distance from the centre its saturation (full at 153 pt), brightness 0.95. A second and third
-/// colour follow the first 40° either side; dragging any handle turns the set.
+/// The dotted pad, a colour wheel: a handle's angle (clockwise from three o'clock) is its Display P3
+/// hue, and its P3 saturation is full at the centre and falls to none at the 178 pt rim, which the
+/// handle doesn't pass, as Arc's (SpaceColorWheel.padSaturation, #754); a drag keeps
+/// the colour's brightness (0.95 on an empty pad). A second and third colour sit where the pad's
+/// wheel puts them, 40° either side or across the wheel (SpaceColorWheel, #632); dragging any handle
+/// turns the set. + is off on a grey, as Arc's is (#455).
 private struct ColorPad: View {
     @Binding var key: [String]
     @Binding var wheel: SpaceColorWheel.Wheel
@@ -175,7 +191,6 @@ private struct ColorPad: View {
     @State private var hoveredKnob: Int?
     @State private var draggingKnob: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let reach: CGFloat = 153
 
     var body: some View {
         GeometryReader { geo in
@@ -191,9 +206,6 @@ private struct ColorPad: View {
                     ctx.fill(p, with: .color(.white.opacity(0.12)))
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
-                // Arc: pressing anywhere on the pad brings the main colour there, and it follows the drag.
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in place(handle: 0, at: g.location, centre: centre) })
                 if key.isEmpty {
                     Text("Tap to pick a color for this space")
                         .font(.system(size: 13, weight: .semibold))
@@ -218,14 +230,6 @@ private struct ColorPad: View {
                         // Arc: an open hand over a knob, a closed one while dragging it.
                         .editorPointer(draggingKnob == i ? .grabbing : .grab)
                         .position(Self.point(for: hex, centre: centre))
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                // SwiftUI re-reads pointer styles on moves, not drags: hold the closed hand.
-                                if #available(macOS 15, *) { NSCursor.closedHand.set() }
-                                draggingKnob = i
-                                place(handle: i, at: g.location, centre: centre)
-                            }
-                            .onEnded { _ in draggingKnob = nil })
                 }
                 VStack {
                     HStack(spacing: 7.5) {
@@ -257,7 +261,26 @@ private struct ColorPad: View {
                     .padding(.bottom, 20)
                 }
             }
+            .contentShape(Rectangle())
+            // One drag for the whole pad (#754): a press takes the knob under it, else the main colour
+            // comes to the press, as Arc's does, and that knob follows the drag. Each knob had a drag of
+            // its own over the pad's, and a knob just placed often didn't move.
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    let i = draggingKnob ?? grabbed(at: g.startLocation, centre: centre)
+                    // SwiftUI re-reads pointer styles on moves, not drags: hold the closed hand.
+                    if #available(macOS 15, *) { NSCursor.closedHand.set() }
+                    draggingKnob = i
+                    place(handle: i, at: g.location, centre: centre)
+                }
+                .onEnded { _ in draggingKnob = nil })
         }
+    }
+
+    /// The knob a press at `p` takes: SpaceColorWheel.grabbedKnob over the knobs as drawn, main 44 pt, others 27 pt.
+    private func grabbed(at p: CGPoint, centre: CGPoint) -> Int {
+        let knobs = key.prefix(3).enumerated().map { i, hex in (centre: Self.point(for: hex, centre: centre), radius: CGFloat(i == 0 ? 22 : 13.5)) }
+        return SpaceColorWheel.grabbedKnob(at: p, knobs: Array(knobs))
     }
 
     private func padButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -274,8 +297,8 @@ private struct ColorPad: View {
     private func place(handle i: Int, at p: CGPoint, centre c: CGPoint) {
         let dx = p.x - c.x, dy = p.y - c.y
         let angle = Double(atan2(dy, dx) * 180 / .pi)
-        let saturation = Double(min(1, hypot(dx, dy) / Self.reach))
-        key = SpaceColorWheel.placed(key, handle: i, hue: angle, saturation: saturation, wheel: wheel)
+        let sat = SpaceColorWheel.padSaturation(distance: Double(hypot(dx, dy)))
+        key = SpaceColorWheel.placed(key, handle: i, hue: angle, saturation: sat, wheel: wheel)
     }
 
     private func addColor() {
@@ -290,8 +313,8 @@ private struct ColorPad: View {
     }
 
     static func point(for hex: String, centre c: CGPoint) -> CGPoint {
-        let (h, s) = wheel(hex)
-        let a = h * .pi / 180, r = s * reach
+        let (h, _) = wheel(hex)
+        let a = h * .pi / 180, r = CGFloat(SpaceColorWheel.padDistance(hex))
         return CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
     }
 }

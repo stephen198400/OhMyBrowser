@@ -36,9 +36,15 @@ jobs:
       - name: Build (release, ad-hoc signed)
         run: scripts/build.sh
 
+      # GitHub's macOS runners have one small 1x screen, where a scenario's 1200x800 window doesn't fit; the
+      # scenarios run on a virtual 1728x1117 Retina display instead (scripts/virtual-display.sh).
+      - name: Test display
+        run: scripts/virtual-display.sh
+
       - name: Scenarios
         env:
           CRA_FLAGS: backdrop=${{ matrix.backdrop }}
+          CRA_TEST_SCREEN: Cra Test Display
           CRA_SCENARIO_SCREEN: "1"
           # Budgets and snapshots were set on a Mac; on this VM they go in the summary, and only
           # what the app does fails the job (scripts/scenario.sh).
@@ -67,7 +73,8 @@ jobs:
   sanitizers:
     name: Harnesses under ${{ matrix.sanitizer }} sanitizer
     runs-on: macos-26
-    timeout-minutes: 30
+    # Thread sanitizer took 27-28 min on 19-20 Nov and hit 30 on a slower runner with every check passing.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +86,7 @@ jobs:
           CRA_TEST_SWIFTC_FLAGS: -sanitize=${{ matrix.sanitizer }}
         run: |
           for t in scripts/test-*.sh Tests/test-*.sh; do
-            case "$t" in scripts/test.sh) continue ;; esac
+            case "$t" in scripts/test-update.sh|scripts/test.sh) continue ;; esac
             echo "== $t"; bash "$t"
           done
 

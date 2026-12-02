@@ -197,8 +197,11 @@ struct ShortcutRecorder: View {
     }
 
     private func handle(_ e: NSEvent) {
-        if e.keyCode == 53 { stop(); return }                               // esc
-        if e.keyCode == 51 || e.keyCode == 117 { bindings.setShortcuts([], for: action.id); stop(); return }  // ⌫ / ⌦
+        switch Shortcut.recordingStep(keyCode: e.keyCode, modifiers: e.modifierFlags.rawValue) {
+        case .cancel: stop(); return                                        // esc
+        case .clear: bindings.setShortcuts([], for: action.id); stop(); return  // ⌫ / ⌦
+        case .record: break                                                 // ⇧⎋ and the like too (#855)
+        }
         guard let s = Shortcut.from(event: e) else { return }
         bindings.setShortcuts([s], for: action.id)
         stop()
@@ -257,6 +260,7 @@ enum ShortcutDescriptions {
         "closeWindow": "Close the current window.",
         "closeTab": "Close the current tab.",
         "capturePage": "Take a screenshot of the page.",
+        ChatGPTCommandBar.actionID: "Compose a ChatGPT message in the Command Bar.",
         "print": "Print the page.",
         "copyURL": "Copy the page’s URL.",
         "copyURLMarkdown": "Copy the page’s title and URL as a Markdown link.",
@@ -272,6 +276,8 @@ enum ShortcutDescriptions {
         "hardReload": "Reload the page, ignoring cached content.",
         "clearCache": "Clear the browser cache and reload the page.",
         "clearCookies": "Clear this site’s cookies and reload the page.",
+        "clearSiteData": "Clear everything this site stores and reload the page, ignoring cached content.",
+        "openPasswords": "Open this space’s saved passwords, searched for the site you’re on.",
         "toggleDeveloperMode": "Show the full URL and developer tools for this site.",
         "resetZoom": "Return the page to its actual size.",
         "zoomIn": "Make the page larger.",
@@ -289,7 +295,8 @@ enum ShortcutDescriptions {
         "previousSplitPane": "Focus the previous split pane.",
         "nextSpace": "Switch to the next space, or out of the Library to the first one.",
         "previousSpace": "Switch to the previous space. On the first space, open the Library.",
-        "editSpace": "Change the space’s name, emoji and theme.",
+        "editTheme": "Open the space’s theme editor: its colours, grain and light or dark.",
+        "renameSpace": "Give the current space a new name.",
         "changeProfile": "Pick the profile the space’s sign-ins, cookies and extensions come from.",
         "deleteSpace": "Delete the current space.",
         "manageSpaces": "Open the Library’s Spaces page: every space side by side, to reorder or edit them.",
@@ -315,6 +322,7 @@ enum ShortcutDescriptions {
         "setDefaultBrowser": "Make From the default browser.",
         "importData": "Bring another browser’s bookmarks onto the bookmarks bar.",
         "checkForUpdates": "Look for a newer version of From.",
+        "connectAgent": "Let Claude, Codex, Cursor or another AI agent on this Mac use From.",
         "clearBrowsingData": "Delete history, cookies and cached files with Chrome’s dialog.",
         "languageSettings": "Choose the languages websites show their pages in, for this space’s profile.",
     ]

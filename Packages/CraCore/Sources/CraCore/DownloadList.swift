@@ -11,13 +11,19 @@ public enum DownloadList {
         public var date: Date
         /// The profile folder it was downloaded in ("Default", "Profile 2"; nil before 8 Nov 2026).
         public var profile: String?
+        /// Downloaded in an incognito window: listed only in incognito windows and never written to
+        /// downloads.json, as Chrome keeps incognito downloads out of its history (#899).
+        public var incognito = false
 
-        public init(id: UUID, path: String, date: Date, profile: String? = nil) {
+        public init(id: UUID, path: String, date: Date, profile: String? = nil, incognito: Bool = false) {
             self.id = id
             self.path = path
             self.date = date
             self.profile = profile
+            self.incognito = incognito
         }
+
+        private enum CodingKeys: String, CodingKey { case id, path, date, profile }
 
         public var name: String { (path as NSString).lastPathComponent }
     }
@@ -43,6 +49,8 @@ public enum DownloadList {
         public var updated: Date
         /// When it last received bytes (Chromium reports a stalled one again and again, unchanged).
         public var moved: Date
+        /// From an incognito window: listed only in incognito windows (#899).
+        public var incognito = false
 
         public init(id: UInt32, name: String, path: String, started: Date, received: Int64, total: Int64, percent: Int, updated: Date) {
             self.id = id
@@ -88,6 +96,23 @@ public enum DownloadList {
         live.contains { $0.running && ($0.paused || now.timeIntervalSince($0.moved) < stuckAfter) }
     }
 
+    /// How a download that Chromium has gone quiet about ended, by its file on disk.
+    public enum Ending: Equatable, Sendable { case complete, cancelled }
+
+    /// What the file says about a running download Chromium hasn't reported on for a while
+    /// (MainWindowController's watchdog): nil while it may still be running. `partialBesideIt` is
+    /// `<path>.crdownload`, `size` the file at `path` (nil when there is none).
+    ///
+    /// No file means cancelled only on CEF, which cancels a download without a word when its tab
+    /// closes and writes straight to the file. The engine reports every cancel itself, and while a
+    /// download Safe Browsing may check runs it writes to "Unconfirmed <n>.crdownload" instead, so
+    /// neither file is there: a download that got no bytes for a few seconds read as Cancelled (#895).
+    public static func quietEnding(total: Int64, partialBesideIt: Bool, size: Int64?, chromiumEngine: Bool) -> Ending? {
+        if partialBesideIt { return nil }
+        guard let size else { return chromiumEngine ? nil : .cancelled }
+        return total > 0 && size >= total ? .complete : nil
+    }
+
     /// A row in either list.
     public enum Listed: Identifiable, Equatable, Sendable {
         case finished(Entry)
@@ -113,4 +138,15 @@ public enum DownloadList {
         }
     }
 
+    /// One entry per file: where several name the same path, the newest, since the file there is that
+    /// download now. A file deleted and then downloaded again to the same name brought its old row back
+    /// beside the new one (#898). The history keeps both.
+    public static func newestPerPath(_ entries: [Entry]) -> [Entry] {
+        var newest: [String: Entry] = [:]
+        for e in entries where newest[e.path].map({ e.date.isAtOrAfter($0.date) }) ?? true { newest[e.path] = e }
+        return entries.filter { newest[$0.path]?.id == $0.id }
+    }
+
+    /// What downloads.json keeps: never an incognito download (#899).
+    public static func saved(_ entries: [Entry]) -> [Entry] { entries.filter { !$0.incognito } }
 }

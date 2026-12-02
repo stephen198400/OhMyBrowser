@@ -16,8 +16,25 @@ suite() {
 
 suite "CraCore" swift test --package-path Packages/CraCore
 suite "Shipped-issue tests" scripts/promises.py
+suite "Shipped-issue lock" python3 Tests/test_promises.py
+suite "Engine element checks" python3 Tests/test_element_checks.py
+suite "Engine patches apply again" python3 Tests/test_apply_patches.py
+suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
+suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
+suite "Engine security check" python3 Tests/test_engine_security.py
+suite "Web features map" python3 -I scripts/web-features.py
+suite "Web features check" python3 Tests/test_web_features.py
+suite "Harness list" python3 Tests/test_harnesses.py
+suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
+suite "Load paths (#720)" scripts/test-load-paths.sh
+suite "Linked SDK (#876)" scripts/test-sdk-version.sh
+suite "Dev app (dev.sh on the engine)" scripts/test-dev-app.sh
+suite "Back-deployed Date operators (crash-date-compare-27-2-beta)" scripts/test-weak-imports.sh
+suite "Scenario lines" scripts/test-scenario-line.sh
+suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh
+  suite "Filter group disclosure" scripts/test-filter-group-card.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
@@ -30,9 +47,14 @@ if [ "${1:-}" != core ]; then
   suite "Extension state" scripts/test-extension-state.sh
   suite "Extension store migration" scripts/test-extension-store-migration.sh
   suite "Store and bookmark import" scripts/test-store.sh
+  suite "Site icons" scripts/test-site-icons.sh
+  suite "DNS provider menu" scripts/test-dns-provider-menu.sh
   suite "Policies" scripts/test-policies.sh
+  suite "Content blocker" scripts/test-content-blocker.sh
+  suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
+  suite "Command bar typing undo" scripts/test-field-typing-undo.sh
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Key bindings" scripts/test-key-bindings.sh
   suite "Perf recorder" scripts/test-perf.sh
@@ -47,9 +69,12 @@ if [ "${1:-}" != core ]; then
   suite "Back and Forward history menu" scripts/test-back-forward-menu.sh
   suite "WebKit stores" scripts/test-webkit-stores.sh
   suite "Emoji label" scripts/test-emoji-label.sh
+  suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
+  suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh
   suite "Picture in Picture corners" scripts/test-pip-corners.sh
+  suite "Picture in Picture overlay" scripts/test-pip-overlay.sh
   suite "CEF update check" python3 Tests/test_cef_update_check.py
   suite "Lint" scripts/lint.py
 fi

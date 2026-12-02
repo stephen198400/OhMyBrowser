@@ -14,7 +14,8 @@
   <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
   <a href="https://crabrowser.app">crabrowser.app</a> ·
   <a href="https://crabrowser.app/release-notes">What's new</a> ·
-  <a href="https://crabrowser.app/help">Help</a>
+  <a href="https://crabrowser.app/help">Help</a> ·
+  <a href="https://discord.gg/nQMSBTgFRy">Discord</a>
 </p>
 
 <p align="center">
@@ -61,7 +62,7 @@ Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
 | Split View | ✅ |
 | Picture in Picture | ✅ |
 | Developer Mode | ✅ |
-| Library | ✅ |
+| Library | ✅ Media, Downloads, Easels, Spaces, Boosts and Archive; screenshots you take show up by themselves in the Library button's downloads list, ready to drag onto a page |
 | Air Traffic Control | ✅ |
 | Live folders | Left out |
 | Profiles | ✅ |
@@ -71,6 +72,7 @@ Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
 | Easels | ✅ |
 | Boosts | ✅ |
 | Peek | ✅ |
+| Netflix, Disney+, Spotify and other DRM streaming | ✅ In Safari's engine with Apple's FairPlay; Disney+ and Prime Video [confirmed playing signed in](docs/protected-media.md#confirmed-playing). Not only a fixed list: [any site whose Widevine fails](docs/protected-media.md#widevine-that-fails) moves to Safari's engine by itself, signed in |
 | Notes | Left out: Arc itself no longer makes new Notes |
 | Ask on Page | On-device Apple Intelligence. Enable it in Settings ▸ Advanced ▸ Search, then press ⌘F on a page. |
 

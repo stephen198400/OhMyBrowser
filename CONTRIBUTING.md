@@ -104,6 +104,11 @@ The Chromium layer and patches live under `engine/chromium/`. See
 [the engine notes](docs/chromium-engine.md) for the build and bridge layout.
 `CRA_ENGINE=cef scripts/build.sh` selects the legacy CEF build.
 
+## Conduct and governance
+
+Everyone in Cra's spaces follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+[GOVERNANCE.md](GOVERNANCE.md) says who decides what, and how.
+
 ## Security
 
 Please don't open public issues for vulnerabilities. See [SECURITY.md](SECURITY.md).

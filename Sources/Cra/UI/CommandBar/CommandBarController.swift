@@ -53,6 +53,9 @@ final class CommandBarController {
     private(set) var openedPrefill: String?
     /// Rows that open or change under a still pointer don't take the selection from the top row (#382).
     @ObservationIgnored private var hoverGate = HoverGate()
+    /// The arrows moved the selection since the text last changed: a late answer leaves the rows as they are
+    /// (CraCore CommandBarRelist). Set by ↑ and ↓, cleared by the next edit, wherever the selection is.
+    @ObservationIgnored private var arrowed = false
     @ObservationIgnored private var searchEngineWatcher: DispatchSourceFileSystemObject?
 
     unowned let engine: SuggestionEngine
@@ -76,6 +79,7 @@ final class CommandBarController {
     }
 
     var placeholder: String {
+        if case .site(let site)? = scope { return site.placeholder }
         if scope != nil { return "Search…" }
         switch mode {
         case .newTab: return "Search or Enter URL…"
@@ -96,10 +100,20 @@ final class CommandBarController {
         fieldTextVersion += 1
         allowCompletion = false
         selectedIndex = 0
+        arrowed = false
         previewText = nil
         noticePressed = false
-        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown, folderSpace: window == .browser ? focusedSpaceID : nil))
         isOpen = true
+    }
+
+    /// The window's space changed under the open bar: its tab list follows, as Arc's does (#721).
+    /// "Only this space's tabs" and the other-space labels both read the space when the bar lists.
+    func follow(space: UUID) {
+        guard isOpen, focusedSpaceID != space else { return }
+        focusedSpaceID = space
+        engine.spaceChanged()
+        if scope == .tabs { update(query: query, allowCompletion: allowCompletion) } else { relist() }
     }
 
     /// Replace the typed text (scripting / tests).
@@ -113,6 +127,7 @@ final class CommandBarController {
     func update(query newQuery: String, allowCompletion: Bool) {
         query = newQuery
         self.allowCompletion = allowCompletion
+        arrowed = false
         if let scope {
             switch scope {
             case .site(let site):
@@ -132,33 +147,75 @@ final class CommandBarController {
             guard let self, self.isOpen, self.query == typed else { return }
             self.relist()
         }
-        result = listed(engine.suggestions(for: newQuery, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
+        engine.fetchHistory(for: typed, spaceShown: spaceShown) { [weak self] in
+            guard let self, self.isOpen, self.query == typed else { return }
+            self.relist()
+        }
+        result = listed(engine.suggestions(for: newQuery, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown, folderSpace: window == .browser ? focusedSpaceID : nil))
         if !allowCompletion { result.inlineCompletion = nil }
         selectedIndex = 0
         previewText = nil
     }
 
-    /// Search suggestions or engines changed: list again, keeping the selected row where it still is.
+    /// Search suggestions, history or engines changed: list again, keeping the selection on its row while that is
+    /// listed. Once the arrows moved the selection for what is typed, nothing that comes in changes the rows: only
+    /// one that went away leaves (CraCore CommandBarRelist).
     private func relist() {
         guard scope == nil else { return }
-        let selectedID = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex].id : nil
-        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
-        if !allowCompletion { result.inlineCompletion = nil }
-        if let i = result.items.firstIndex(where: { $0.id == selectedID }) {
-            selectedIndex = i
-        } else {
-            selectedIndex = 0
-            if previewText != nil {
-                previewText = nil
-                previewVersion += 1
-            }
+        if arrowed {
+            dropGoneRows()
+            return
         }
+        let shown = result.items.map(\.id)
+        let selectedID = shown.indices.contains(selectedIndex) ? shown[selectedIndex] : nil
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown, folderSpace: window == .browser ? focusedSpaceID : nil))
+        if !allowCompletion { result.inlineCompletion = nil }
+        selectedIndex = CommandBarRelist.rows(shown: shown, selected: selectedIndex, fresh: result.items.map(\.id), arrowed: false).selected
+        let stillSelected = result.items.indices.contains(selectedIndex) && result.items[selectedIndex].id == selectedID
+        if !stillSelected, previewText != nil {
+            previewText = nil
+            previewVersion += 1
+        }
+    }
+
+    /// A row whose tab closed leaves the arrowed list; the row that takes its place is selected if it was (`gone`: also
+    /// a row deleted from history).
+    @discardableResult
+    private func dropGoneRows(also gone: String? = nil) -> Bool {
+        let shown = result.items
+        let rows = CommandBarRelist.rows(shown: shown.map(\.id), selected: selectedIndex, fresh: [], arrowed: true) { id in
+            id == gone || shown.first { $0.id == id }.map(self.isGone) == true
+        }
+        guard rows.ids.count != shown.count else { return false }
+        // The completion goes with the row that supplies it.
+        result.inlineCompletion = CommandBarRelist.completion(result.inlineCompletion, from: result.completionRowID, listed: rows.ids)
+        let wasSelected = shown.indices.contains(selectedIndex) ? shown[selectedIndex].id : nil
+        hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
+        result.items = shown.filter { rows.ids.contains($0.id) }
+        selectedIndex = rows.selected
+        if result.items.indices.contains(selectedIndex), result.items[selectedIndex].id == wasSelected { return true }
+        previewText = selectedIndex == 0 ? nil : result.items.indices.contains(selectedIndex) ? fillText(for: result.items[selectedIndex]) : nil
+        previewVersion += 1
+        return true
+    }
+
+    /// A tab's row whose tab is closed.
+    private func isGone(_ s: Suggestion) -> Bool {
+        if case .switchToTab(let id) = s.kind { return store.item(id) == nil }
+        return false
+    }
+
+    /// cra://debug?commandBarAnswer: the search engine's answer for `text` (what is typed, by default) comes in, as
+    /// from the network, to the request cra://debug?commandBarHold kept waiting. false when none waits for it.
+    func debugSearchAnswer(_ texts: [String], for text: String?) -> Bool {
+        engine.debugSearchAnswer(for: text ?? query, texts: texts)
     }
 
     func moveSelection(by delta: Int) {
         guard !result.items.isEmpty else { return }
         let n = result.items.count
         selectedIndex = ((selectedIndex + delta) % n + n) % n
+        arrowed = true
         // The top row is what was typed (plus its inline completion).
         previewText = selectedIndex == 0 ? nil : fillText(for: result.items[selectedIndex])
         previewVersion += 1
@@ -169,14 +226,12 @@ final class CommandBarController {
     private func fillText(for s: Suggestion) -> String {
         if s.id == "typed" { return query }
         switch s.kind {
-        case .search, .command, .switchSpace, .moveToSpace, .moveToFolder:
+        case .search, .command, .switchSpace, .moveToSpace, .moveToFolder, .revealFolder:
             return s.title
         case .switchToTab, .archived, .history, .navigate, .topDomain:
+            // Arc's: https:// stays, so the field copies as a working link; http:// goes (#1074).
             guard let url = s.url else { return s.title }
-            var t = url
-            for p in ["https://www.", "http://www.", "https://", "http://"] where t.hasPrefix(p) { t = String(t.dropFirst(p.count)); break }
-            if t.hasSuffix("/") { t.removeLast() }
-            return t
+            return CommandBarFill.address(url)
         }
     }
 
@@ -187,6 +242,23 @@ final class CommandBarController {
         scope = offered
         pushFieldText("")
         return true
+    }
+
+    /// Space typed after a search engine's keyword (`before`, now `after`): scope the bar to that engine, as Chromium's
+    /// omnibox does (#944). Backspace on the empty field gives back the keyword with its space.
+    func enterScopeBySpace(before: String, after: String, typed: Bool) -> Bool {
+        guard scope == nil, let site = engine.spaceScope(before: before, after: after, typed: typed) else { return false }
+        scopeTyped = after
+        scope = .site(site)
+        pushFieldText("")
+        return true
+    }
+
+    /// ⌥⌘G with ChatGPT in the Command Bar on (#828): the bar, just opened, scoped to ChatGPT, as Arc's is.
+    func openScoped(to site: SiteSearch) {
+        scopeTyped = ""
+        scope = .site(site)
+        pushFieldText("")
     }
 
     /// Backspace on the empty scoped field: back to what was typed, the hint showing again.
@@ -244,6 +316,16 @@ final class CommandBarController {
     }
 
     private func committed() -> (Suggestion?, String)? {
+        // The selected row's tab closed while the arrows held the list: the row leaves, and Return runs nothing.
+        if arrowed, result.items.indices.contains(selectedIndex), isGone(result.items[selectedIndex]) {
+            dropGoneRows()
+            return nil
+        }
+        return target
+    }
+
+    /// The row Return runs and the text it takes, nil when it runs nothing.
+    private var target: (Suggestion?, String)? {
         let selected = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex] : nil
         // No tab or action matched: Return has nowhere to go, and neither scope searches the web.
         if scope == .tabs || scope == .actions, selected == nil { return nil }
@@ -251,6 +333,13 @@ final class CommandBarController {
         // Enter on the typed row with an inline completion goes to the completion.
         if selectedIndex == 0, let c = result.inlineCompletion, selected?.id == "typed" { typed = c }
         return (selected, typed)
+    }
+
+    /// cra://debug?commandBarTarget: what Return would run, without running it: the selected row's id and the text
+    /// it takes, then the text the field shows for an arrowed-to row ("-" while it shows what was typed).
+    var debugTarget: String {
+        guard let (selected, typed) = target else { return "none" }
+        return "\(selected?.id ?? "-") \(typed) preview=\(previewText ?? "-")"
     }
 
     func commit(_ suggestion: Suggestion) {
@@ -272,7 +361,10 @@ final class CommandBarController {
     }
 
     /// Row places the panel is sized for: the rows and the banner.
-    var rowPlaces: Int { SearchSuggestionsNotice.rowPlaces(rows: result.items.count, banner: showsNoticeBanner) }
+    /// The places the bar is sized for: the rows in view (Arc's five; more scroll behind them, #805) and the banner's.
+    var rowPlaces: Int {
+        SearchSuggestionsNotice.rowPlaces(rows: CommandBarRowWindow.shown(count: result.items.count, banner: showsNoticeBanner), banner: showsNoticeBanner)
+    }
 
     /// The (i): the banner takes the last row's place.
     func showNotice() {
@@ -299,6 +391,33 @@ final class CommandBarController {
         onNoticeLearnMore()
     }
 
+    /// Whether row `index` is a visited page's, which Arc's ✕ and ⌥⌘⌫ delete (#779).
+    func canDelete(row index: Int) -> Bool {
+        guard scope == nil, result.items.indices.contains(index), !store.window().isIncognito else { return false }
+        return SuggestionDeletion.page(rowID: result.items[index].id) != nil
+    }
+
+    /// Arc's Delete Suggestion (#779): row `index` (the ✕ clicked) or the selected row (⌥⌘⌫) leaves the bar's
+    /// profile's history and the list; the selection stays on its line. false when the row isn't a visited page's.
+    @discardableResult
+    func delete(row index: Int? = nil) -> Bool {
+        let i = index ?? selectedIndex
+        guard canDelete(row: i), engine.delete(result.items[i]) else { return false }
+        if arrowed {
+            // The arrows hold the list: only the deleted row leaves it.
+            dropGoneRows(also: result.items[i].id)
+            return true
+        }
+        let selectedID = i == selectedIndex ? nil : result.items.indices.contains(selectedIndex) ? result.items[selectedIndex].id : nil
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
+        if !allowCompletion { result.inlineCompletion = nil }
+        selectedIndex = result.items.firstIndex { $0.id == selectedID }
+            ?? SuggestionDeletion.selection(afterDeleting: i, count: result.items.count)
+        previewText = selectedIndex == 0 ? nil : result.items.indices.contains(selectedIndex) ? fillText(for: result.items[selectedIndex]) : nil
+        previewVersion += 1
+        return true
+    }
+
     /// The pointer is over row `index`: it selects the row once the pointer has moved since the
     /// rows last changed (CraCore HoverGate, #382).
     func hover(row index: Int) {
@@ -306,14 +425,18 @@ final class CommandBarController {
         selectedIndex = index
     }
 
-    /// What the engine listed, less the last row while the banner has its place.
+    /// What the engine listed, as this window lists it. All of it: the rows past the ones in view
+    /// scroll into it (#805); the banner takes a place in view, not a row.
     private func listed(_ r: SuggestionResult) -> SuggestionResult {
         hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
         var r = r
         r.items = r.items.map(inWindow)
-        let n = SearchSuggestionsNotice.rowsListed(r.items.count, maxRows: SuggestionEngine.maxRows, banner: showsNoticeBanner)
-        if n < r.items.count { r.items.removeLast(r.items.count - n) }
         return r
+    }
+
+    /// The list scrolled under a resting pointer (#805): the row now under it isn't hovered.
+    func listScrolled() {
+        hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
     }
 
     /// An open tab's or an archived page's row as this window's bar lists it: in a Little Window, a
@@ -372,6 +495,17 @@ final class CommandBarPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// ⌥⌘⌫ deletes the selected visited page, as Arc's Delete Suggestion (#779). The field editor never turns it into a
+    /// command (⌘⌫ and ⌥⌫ are its own), so the panel takes it as it arrives; on any other row it does nothing.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, SuggestionDeletion.isShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue),
+           let bar = contentView as? CommandBarView {
+            bar.deleteSelectedSuggestion()
+            return
+        }
+        super.sendEvent(event)
+    }
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 680, height: 60),

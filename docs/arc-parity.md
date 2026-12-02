@@ -14,10 +14,11 @@ or Arc-only service), per CONTRIBUTING.md.
 
 | Arc feature | Where in Arc | Cra | Notes |
 |---|---|---|---|
-| Boosts (per-site CSS/JS, colours, fonts, Zap) | URL bar ✎, Library ▸ Boosts, Settings ▸ Advanced "Enable Boosts" | done | New Boost (command bar), the editor (wheel, invert, contrast/brightness/saturation, 20 fonts, size, case, Zap, CSS/JS code), Library ▸ Boosts, Settings ▸ Advanced switch. The Code panel's eyedropper (selector picker: outlines the element and the ones like it, then Copy selector for this / for related, Zap all related elements), hammer (Show / Hide Developer Tools) and, for JS, Refresh this Page. The Boost Gallery and sharing are *skip* (arc.net). The colour wheel's recolouring is CSS filters, not Arc's own engine. |
-| Easels | File ▸ New Easel ⌃⇧E, Library ▸ Easels | partial | File ▸ New Easel (⌃⇧E): canvas, title, Pointer/Image/Text/Ellipse/Rectangle/Arrow/Freehand, pictures by file, paste or drop, saved per easel. Library ▸ Easels and Window ▸ View Easels… done. The canvas shows the window's backdrop under a 50 % veil as in Arc. The toolbar strip above it takes the same veil. The capture menu's New Easel done. The capture menu's Send To… done too. The pill's + and − and Aa (Arc's four looks: bold, serif, wide, mono, in macOS's designs) work, on the title too; Duplicate (the toolbar's eighth button) done; sharing is *skip* (cloud). |
+| Boosts (per-site CSS/JS, colours, fonts, Zap) | URL bar ✎, Library ▸ Boosts, Settings ▸ Advanced "Enable Boosts" | done | New Boost (command bar), the editor (wheel, invert, contrast/brightness/saturation, 20 fonts, size, case, Zap with its confirm popover and the shelf of zapped elements under the page (click one to unzap; "Zap, measured" below), CSS/JS code), Library ▸ Boosts, Settings ▸ Advanced switch. The Code panel's eyedropper (selector picker: outlines the element and the ones like it, then Copy selector for this / for related, Zap all related elements), hammer (Show / Hide Developer Tools) and, for JS, Refresh this Page. Sharing and the gallery are Cra's own, look only (no JS): Library ▸ Boosts and the editor's menu have Share Boost… (a crabrowser.app/boost link carrying the boost), and crabrowser.app/boosts lists `boosts/` with Open in Cra (`cra-boost:`, asked about first; `SharedBoost`, boosts/README.md). The colour wheel's tint leaves images alone as in Arc (#602): on the Chromium engine it is Arc's own colorize (measured 21 Nov 2026: lightness kept in a band, light colours at the big handle's hue and dark ones at the small handle's) that the engine paints into text, backgrounds and borders but not into images (`Boost.tint`, cra-boost-tint.patch); WebKit tabs still use a CSS filter, close but not Arc's. |
+| Easels | File ▸ New Easel ⌃⇧E, Library ▸ Easels | done | File ▸ New Easel (⌃⇧E): canvas, title, Pointer/Image/Text/Ellipse/Rectangle/Arrow/Freehand, pictures by file, paste or drop, saved per easel. Library ▸ Easels and Window ▸ View Easels… done. The canvas shows the window's backdrop under a 50 % veil as in Arc. The toolbar strip above it takes the same veil. The capture menu's New Easel and Send To… done. The pill's + and − and Aa (Arc's four looks: bold, serif, wide, mono, in macOS's designs) work, on the title too; Duplicate (the toolbar's eighth button) done. Gaps closed 11 Nov (Arc 1.172.2, item by item below, "Easels, item by item"): Arc's filled shapes in its Vibrant/Chill palettes, the colour picker over a picked shape, a click placing a 200 pt shape, the object menu (Bring to Front, Send to Back, Delete, Cut, Copy, Paste, Duplicate), the canvas menu (Paste, Color Palette, Use Alignment Guides) and the guides, Undo/Redo, link cards from a pasted or dropped address or a dropped sidebar tab, captures that keep their page and can show it live, alt text and the easel's thumbnail. Sharing is done without a server (Share Easel…, a `crabrowser.app/easel#…` link that carries the easel; see "Sharing" in Easels, item by item). Arc's embedded browsers and rich text, which nothing in 1.172.2 creates, and Export as web pages are *skip* (Arc winding down; Cra's easels are already files on the Mac). Arc's space handle (#1059, Arc 1.175 measured 1 Dec 2026): the pointer at the canvas's left edge shows a faint line across with a 13 pt handle and outlines what it would move; dragging moves what the line crosses and everything below it, nothing picked (`Easel.SpaceHandle`, EaselCanvasTests `makeSpace`). |
 | Notes | File ▸ New Note ⌃⇧N, ⌃⌥N in split, Help ▸ Export Arc Notes | *skip* | Arc 1.172.1 no longer creates Notes: New Note is gone from the File menu and ⌃⇧N does nothing; only Help ▸ Export Arc Notes is left. |
 | Library ▸ Media | Window ▸ View Media…, Library rail | done | Off until Show Media; right-click the rail's Media button for the folders (Cra has no captures folder). A pick opens Arc's preview over the dimmed window (see "Library, measured"); the Library stays open. |
+| Screenshots in the downloads list | Library button: the hover list and its badge (`HomeBadging`, Arc 1.174.2) | done | A screenshot or screen recording the system takes (⇧⌘3, ⇧⌘4, ⇧⌘5) shows up by itself in the list hovering the Library button opens, among the downloads by date, for a day: drag it onto a page or into another app, click to open it, right-click for Open, Copy, Show in Finder, Hide from Cra, Move to Trash. Like Arc, only files carrying macOS's screen-capture mark (`kMDItemIsScreenCapture`), not the folder's other pictures; Cra finds them through Spotlight, live, so nothing reads the Desktop to list them and a launch asks macOS for nothing (#757). Library ▸ Media's Show Media doesn't hold it back; unticking Screenshots in the Media button's "Show media" menu does (Arc's source preference). Spotlight leaves out, without asking, files macOS doesn't let Cra read: with the screenshot folder on the Desktop (the system's default), Cra reads that folder the first time the Library is opened in a launch, so macOS asks for Desktop access then, once, as Arc's Library did; granted, the Desktop's screenshots join the list from then on. A screenshot folder elsewhere (Pictures, a folder of its own) needs nothing. Arc's badge on the button itself is not built (`ScreenshotFeed`, `ScreenshotWatcher`; scenarios `downloads-tray-screenshots`, `downloads-tray-screenshots-off`). |
 | Essential Keyboard Shortcuts window | Help ▸ Essential Keyboard Shortcuts, Settings ▸ Shortcuts | done | 475×462 floating dark panel, five rows of key caps, "View All ↗". |
 | Website appearance | View ▸ Appearance ▸ Automatic / Light / Dark ("Websites, Easels, and Notes will use:") | done | Forces prefers-color-scheme for pages. |
 | Stay On Top | Window ▸ Stay On Top | done | Floats the window above other apps. |
@@ -26,6 +27,8 @@ or Arc-only service), per CONTRIBUTING.md.
 | Tabs menu: Arc's rows and groups, extras kept as shortcuts | Tabs | done | GitHub #622: the visible menu has Arc 1.173.1's three groups. Cra's additional actions stay available through hidden shortcut rows, Settings ▸ Shortcuts, the command bar and tab menus. Rows are dimmed when choosing them would do nothing; unlike Arc, Next and Previous are dimmed in a fully empty space or with one tab (a deviation Victor approved, 20 Nov 2026). |
 | Capture Full Page / Portrait Mode | File, URL-bar menu | done | Portrait: 390 × 844 pt at 3x. |
 | Copy URL without trackers | Copy URL ⇧⌘C ("Copy the current tab's URL without trackers") | done | utm_* and click ids dropped (CleanURL). |
+| Menu on several picked tabs | ⌘/⇧-click tabs, right-click one | done | Arc 1.17x's rows, read over AX (PickedTabsMenu, #356): Copy Links, Share N Items… \| Change Icon… (dimmed), Mute \| Open in Split View (dimmed past four), Duplicate, Move to ▸ (spaces, New Space…), New Folder with N Items \| Archive Tabs (pinned picks too), Archive Tabs Below (dimmed, Today rows only); with an Easel among the picks the short menu ending in Archive Items. Share asks first with Arc's "Send this Folder to anyone, on any browser." sheet (AppDialog.shareLink), as Share Folder… now does. |
+| Pinned extension's menu | Right-click a pinned extension (toolbar or sidebar) | done | GitHub #695, from the reporter's Arc 1.17x capture (Chromium's extension action menu): the name (opens the Web Store page for a Web Store extension), the extension's own action items (1Password's Settings, Lock, Save ▸, Help ▸), the site access line ("This Can Read and Change Site Data" ▸ When You Click the Extension, On <site>, On All Sites, Learn More; or "Can't Read or Change Site's Data", greyed out: `ExtensionSiteAccess`, engine 159.0.8154.45-7), Options with an options page, Remove from Cra, Unpin, Manage Extension, View Web Permissions (`ExtensionActionMenu`); Cra's icon choices (Original Icon, Monochrome, Symbol, Choose Image…) under Icon. Scenarios `toolbar-extension-menu`, `extension-menu-own-items`, `extension-site-access`. |
 | Copy URL as Quote | Edit ▸ ⌃⇧⌘C, "Enable Shared Quotes when highlighting text" | done | Arc links to arc.net (cloud); Cra copies a text-fragment link. |
 | AppleScript dictionary | Arc.sdef, View ▸ Developer ▸ Allow JavaScript from Apple Events | done | Arc's terms and codes (resources/Cra.sdef); `execute javascript` only after View ▸ Developer ▸ Allow JavaScript from Apple Events (off by default, as in Arc). |
 | Cast | View ▸ Cast | done | Chrome's Cast bubble (IDC_ROUTE_MEDIA). |
@@ -41,6 +44,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Join Meeting ⌃⌘J | Shortcuts | *skip* | Needs Live Calendar, removed from From. |
 | Music notes on a playing favorite | A favorite on a music site, while it plays | *skip* | Decorative; From removed it (Nov 2026). |
 | Troubleshooting menu | Help ▸ Troubleshooting: Record Trace, Open Task Manager, Reveal Arc Data, Copy Arc Info | done | Export Diagnostics…, Open Task Manager (Chrome's), Reveal Cra Data, Copy Cra Info; Record Trace is Arc-internal. |
+| Page zoom | View ▸ Zoom In / Zoom Out / Zoom to Actual Size (⌘+ ⌘− ⌘0): Chrome's steps (100 → 110 → 125 %), each one shown as a toast at the page's top right ("125%", "100%"), gone after about 4.9 s or a click | done | Measured in Arc 1.174.3 (26 Nov 2026): the same ShinyToast as every other toast; no lasting badge in the address bar or sidebar field. `PageZoomSteps` (CraCore), `page-zoom-toast` scenario (#856). |
 | Help menu | Getting Started, Release Notes, Contact the Team, Visit Help Center, Restore Data | done | Cra Help (Arc's Help Center and Getting Started guide), Release Notes, Report an Issue… (Contact the Team), Essential Keyboard Shortcuts, Troubleshooting ▸ Task Manager / Reveal Data / Copy Info. *skip*: Restore Data and Export Arc Notes (Arc's account and Notes), Record Trace (chrome://tracing is a developer tool). |
 | Ad blocker upsell card, Sync, Account, Membership card, Share Arc, Sign Out, Send to Dia, Share Space | | *skip* | Account/cloud. |
 | Max: 5-Second Previews, Tidy Tabs, Tidy Tab Titles, Tidy Downloads | Settings ▸ Max | *skip* | Removed from From (Nov 2026); Arc's own notes stay in arc-reverse-engineering.md. |
@@ -71,9 +75,9 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Exit | ⎋ | n/a |
 
 Naming differences (Cra → Arc): "Close Tab" → "Archive Tab" for ⌘W in Shortcuts; "Go to Space N" →
-the space's name ("Victor ⌃1"); "Hide Sidebar" → "Show/Hide Sidebar" in Shortcuts; Spaces menu
-"Edit Space…" → "Edit Theme…" and "Rename Space"; Tabs menu "New Folder" → "New Folder…"; File
-gains "New Profile".
+the space's name ("Victor ⌃1"); "Hide Sidebar" → "Show/Hide Sidebar" in Shortcuts; Tabs menu
+"New Folder" → "New Folder…"; File gains "New Profile". Spaces has Arc's "Edit Theme…" and "Rename Space" where
+Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its words ("theme", "emoji", "edit space").
 
 ## 3. Right-click menus
 
@@ -81,11 +85,13 @@ gains "New Profile".
 |---|---|
 | Today tab | all done, in Arc 1.173.1's order (GitHub #600): Customize Page… opens the site's Boost editor; Archive Other Tabs and Archive Tabs Above are the ⌥ rows. Cra keeps Use Page Title and Use Site Icon (no other way in) |
 | Pinned tab | all done, in Arc 1.173.1's order (GitHub #600): except Edit Pinned Page ▸: Cra lists its Edit Pinned URL… and Replace Pinned URL with Current flat, right after Rename… (#76, asked again on #600). Remove Pin archives the tab as Arc's does |
-| Favorite | all done, in Arc 1.173.1's order (GitHub #600) except Share ▸ (http pages only) and Move to ▸ Profile (shared favorites only). Remove Favorite archives a space's own favorite (Arc deletes it; Library brings Cra's back). Cra keeps Tile Color ▸ and Use Site Icon |
+| Favorite | all done, in Arc 1.173.1's order (GitHub #600) except Share ▸ (http pages only) and Move to ▸ Profile (shared favorites only). Remove Favorite archives a space's own favorite (Arc deletes it; Library brings Cra's back); ⌘Z right after puts either kind back in its place, as Arc's undo does (#806). Cra keeps Tile Color ▸ and Use Site Icon |
 | Split | all done, in Arc 1.173.1's order (GitHub #600): Share Split View… (Arc's warning sheet, a crabrowser.app link like Share Folder…), Change Icon… (Arc's Emoji / Icon picker; the row then shows the icon and "N Tabs"), the pane submenus' Share ▸, and Archive Other Tabs / Archive Tabs Below / Above in Today. Archive Tabs Above and Other Tabs are the ⌥ rows. The toast after Share Split View… is Share Folder's ("Copied Folder URL"); Arc's couldn't be seen offline |
-| Space header / empty sidebar | Share Space… (*skip*), New Folder, Manage Spaces…, Delete Space (check order) |
-| Toolbar address | Share ▸ (in the Site Control Center), Disable Shared Quotes (arc.net); the rest done |
-| Library button | Show media ▸ Documents, Desktop, Screenshots, Arc Captures, Downloads |
+| Space header / empty sidebar | done except Share Space… (*skip*), in Arc's order. Arc 1.176.0 (a 2x capture, 30 Nov 2026): a right-click under the sidebar's rows opens the header's menu, row for row, and Cra's does since (it had New Tab, Clear Today and Edit Space… there). Rename Space… from it, the top bar, the dock and the Library opens Arc's `Rename “<name>”` dialog (SpaceRenameDialog); the header's own ••• and right-click rename in place, as Arc 1.171's did, and so does Cra's double-click on the name. Cra keeps Search Engine ▸ (#306), and with one space Hide Space Header after Manage Spaces…; Show Space Header is there while the header is hidden (one space, or Settings ▸ Tabs ▸ Space header off), and turns back on whichever hid it. Change Space Icon… then goes from the list's and the top bar's menus (no icon on screen to point at), and stays on the dock's and the Library's. A card's ••• on the Library's Spaces page leaves out Manage Spaces… and its separator, as Arc 1.176.0's does (30 Nov 2026): Export is followed by Delete Space. An existing space has no Edit Space sheet any more; a New Space sheet stays for an incognito or Blank Window |
+| Folder | Paste as New Tab, Duplicate, Turn "…" into Space, Copy All Links, and Arc's order (New Nested Folder… is Cra's New Folder Inside). Move to ▸ done (GitHub #662): every space, ✓ on its own, New Space…; the folder and everything in it goes to the end of that space’s Pinned. Arc 1.174's folder menu, read over AX on an offline copy (21 Nov 2026): Share Folder… ─ New Nested Folder…, Turn “…” into Space, Copy All Links, Copy All Links as Markdown ─ Change Icon…, Rename… ─ Duplicate, Move to ─ Delete; Cra's Move to ▸ sits where Arc's does, last before Delete. Share Folder… done (GitHub #357): Arc stored the folder on arc.net; Cra's crabrowser.app/folder link carries it after the # (FolderShareLink), so nothing is stored and the server never sees it. Same toast, "Copied Folder URL", after Arc's "Send this Folder to anyone" warning (AppDialog.shareLink, #356) |
+| Toolbar address | Share ▸ (in the Site Control Center), Disable Shared Quotes (arc.net); the rest done. Blocked pop-ups (GitHub #357): Arc keeps Chromium's list (hasBlockedPopUp, showBlockedPopups) but its button wasn't seen yet; Cra shows Chrome's crossed-out window before the sliders, or "Pop-ups Blocked" under the sidebar's address, with Chrome's list and Always Allow as a menu |
+| Library button | Show media ▸ Documents, Desktop, Screenshots, Arc Captures, Downloads (Cra has them on the Library rail's Media button; Screenshots there also decides whether new screenshots join the downloads list) |
+| Back / Forward | done (GitHub #416): Arc's BackForwardList menu, its ArcMenu hung under the button, tail up on the button's centre, 10 pt below it; one 40 pt row per page that way (favicon 16 pt in, a 14 pt grey square for a page without one, title 40 pt in, 13 pt medium cut to 160 pt), the nearest first, at most 12 (Chromium's cap, not seen in Arc). Checked against Victor's Arc 1.172.2 live (13 Nov 2026): a right-click on the toolbar's ← and on the sidebar header's → opens it, so does a press held about 0.8 s (Arc 794–848 ms to the window, Cra 782–790 ms) and the release then doesn't navigate; a ⌃-click is a plain Back/Forward. Arc's window is 6 pt larger all round for a soft drawn shadow with no rim (232 × 74 pt for one row). History from DevTools Page.getNavigationHistory; WebKit pages answer it from their backForwardList |
 
 ## 4. Settings
 
@@ -185,6 +191,209 @@ in this sweep (Essential Shortcuts window, Library pages).
   backgroundExtra): Pointer, Image, Text, Ellipse, Rectangle, Arrow, Freehand, then captures. The picked
   tool sits on #716328 with 8 pt corners; glyphs in #FAEEC2 (foregroundPrimary). Bottom right: a 36 pt
   share button (person.badge.plus), cloud sharing in Arc.
+- Edit ▸ Find in an Easel (Arc 1.172.2, Victor's Arc, 11 Nov 2026, over AX): with the caret in a text box (an
+  `AXTextArea`, Arc's rich-text editor), every Find item is off, Find and Replace included. Pressing it from the menu,
+  ⌥⌘F or ⌘F opens no find bar and leaves the text as it was. On a web page, Find… is on and Find and Replace is off.
+
+## Easels, item by item (Arc 1.172.2, Victor's Arc, 11 Nov 2026)
+
+How it was read: Arc's own model from its binary (Swift field metadata of `EaselObject`, `EaselShape`, `WebCard`,
+`LinkData`, `EaselDocument`; the strings of `EaselObjectMenuProvider` and `EaselCanvasMenuProvider`), the
+`ARC_EaselUI.bundle` export viewer (EaselExportViewer.js/.css draw every kind of object), the colour sets in
+`ARCClients_BaseAssets.bundle`, and a throwaway easel in Victor's Arc read over AX with 2x window captures
+(menus by right-click, the colour picker and link card measured from pixels). Cra's side: CraCore
+`EaselObjects`, `EaselHistory`, `EaselSnap`, `EaselLinkMetadata`; the app's `EaselCanvasView`, `EaselCards`,
+`EaselLivePage`, `EaselServices`.
+
+| Arc | Cra |
+|---|---|
+| Shapes are filled at 75 % and stroked 2.5 pt in one colour; new ones are light green (rectangle), red (ellipse), light blue (arrow), black/white (stroke); arrows have two flares at 45°, min(32, 0.3 × length) | done (`Easel.defaultShade`, the canvas's `draw`) |
+| Eleven colours in two palettes, Vibrant (Arc's default) and Chill; black and white swap in the dark | done (`Easel.hex`; files keep the colour's name, so a palette change recolours) |
+| Canvas menu: Paste, —, Color Palette ▸ Vibrant / Chill, —, Use Alignment Guides | done |
+| Alignment guides: a moving item's edges and centre snap to the others' and a line shows | done (`Easel.snapped`, 6 pt; ⌘ while dragging turns them off for that drag) |
+| A picked shape shows a colour picker above it: a black 180 × 69 pt panel, 20 pt dots 26 pt apart in two rows (black, yellow, pink, red, light green, dark green / white, gray, purple, light blue, dark blue), a check on the current one | done (`EaselColorPicker`) |
+| A click with the rectangle or ellipse tool places a 200 × 200 pt shape centred on it; a drag draws one | done (`Easel.shape`) |
+| Object menu: Bring to Front, Send to Back, Delete, —, Cut, Copy, Paste, —, Duplicate (same for shapes and link cards) | done; the strings' other rows follow for their kinds: Add/Edit Alt Text… (pictures), Set as Easel Thumbnail / Reset to Default Thumbnail (pictures, captures; the Easels page then shows that picture), and for a capture Show Live Website / Show Screenshot and Copy Capture URL |
+| One item picked at a time (the canvas holds a single `selectedObjectFrame`) | Cra's own, not in Arc (GitHub #580, Victor 20 Nov 2026): picking works as on the rest of the Mac. ⌘- or ⇧-click adds or removes an item, a drag from empty canvas draws a selection box that picks what it touches (⌘/⇧ flips them in the picks), ⌘A picks all. The group moves and snaps as one box, and the object menu, Cut/Copy/Paste, Duplicate, Delete and the colour picker (when every pick is a shape) act on all of it. Corner handles, the text pill and live-card clicks stay with a single pick (`EaselSelection`) |
+| A fixed-width canvas that grows down with its items, and zooms (`CenteringScrollView`, `ZoomInteraction`; its web export sizes the page from the lowest item) | Cra's own, not in Arc (GitHub #580, Victor 20 Nov 2026): the canvas is endless in every direction. It always reaches a whole view past the home sheet (the window's width × 2436 pt, where older easels sit), the items and what is in view, so scrolling or dragging toward any edge finds more room, left and up too; it fits back round what is there when a scroll or edit ends. A pinch or View ▸ Zoom In/Out/Actual Size (⌘+ ⌘− ⌘0) zooms it from 0.1× to 4×. A drag past the view's edge scrolls on (`EaselCanvas`) |
+| Undo and Redo (EaselEditManager's undo labels) | done (`EaselHistory`: a move, a resize, a typing session, a colour… is one step each; Edit ▸ Undo ⌘Z, Redo ⇧⌘Z) |
+| Cut, Copy and Paste of objects (Arc's `company.thebrowser.Browser.easelObject` pasteboard type) | done (`dk.kildahl.cra.easel-items`, with a picture, address or text for other apps; pictures come along to another easel) |
+| A pasted web address becomes a link card: the page's og:image across the top, then a 59 pt black bar with the site's icon (26 pt), the title (#D8D8D8) and a 36 pt ↗; 459 × 324 pt; no resize handles; the selection follows its rounded edge; a tooltip with the whole title and address | done (`EaselLinkMetadata` reads og:title/og:description/og:image and the icon as Arc's MetaTagParser does, once, without cookies); ↗ or a double click opens the page in a tab |
+| A dropped address or sidebar tab | done (a link card; Arc's pasteboard reader takes addresses; a sidebar tab dropped on Arc's canvas wasn't tried live) |
+| A YouTube link becomes an embedded player (in 1.172.2 it shows YouTube's "Video player configuration error, Error 153") | Cra on purpose: the link card with the video's picture and a ▶; ↗ or a double click plays it in a tab |
+| A capture sent to an easel is a web card that keeps its page, title, icon and where on the page it was (CaptureLayoutInfo), and can be flipped to the live site ("Replace this screenshot with the live website?", asked once) and back | done: the capture menu's New Easel and Send To… keep the page's address, viewport, scroll and the captured area; Show Live Website runs the page windowless at its captured size and draws the captured part on the card every second (only when it changed); a click on a picked live card reaches the page there, a link in it opens in a tab |
+| The web card's look | from Arc's export viewer (10 pt corners, a hover bar with the icon, the title and ↗), not measured live: a scripted capture in Arc never reaches its menu (also seen 4 Nov) |
+| Sharing (Arc's share warning, "Copied Easel URL"; viewable in any browser, editable only in the app) | done without a server: Share Easel… on an easel's sidebar row and its Library card copies a `crabrowser.app/easel#…` link that carries the easel itself, pictures shrunk to fit (`EaselShareLink`; past 400,000 characters they are left out and the toast says so). The site draws it read-only in Cra's dark look; its Open in Cra (`cra-easel:`) adds a copy after asking (`EaselShare`). A capture travels as its picture and page, not where on the page it was, so it can't go live. Collaborators' avatars and presence: *skip* (cloud) |
+| Embedded browsers (`WebBrowser`) and rich text objects | *skip*: in Arc's model, but no tool, menu or paste in 1.172.2 makes one |
+| Save as web page / Export All Easels | *skip*: Arc's wind-down; Cra's easels are already files in its data folder |
+| Arc's text fill style (`EaselFillStyle.contentHugging`, its PaintBucketIcon) | not in 1.172.2's text pill (+, Aa, − only), so not built |
+
+The easel file: items Cra 0.1.40 can read stay in `items`; link cards and captures go in `cards`, which it skips (it
+fails on a kind it doesn't know, and would show the easel empty); each item carries `z`, its place in the stack
+(fixtures `easel-0140.json` and `easel.json` in CraCore's Fixtures/Model).
+
+## Capture menu, measured (Arc 1.173.1, 17 Nov 2026)
+
+Read from a 2x still of the menu beside a capture, with two easels ("Test", "Movies") in the library
+(CraCore `CaptureMenuLayout`; the app's `CaptureMenu`).
+
+- 273 pt wide and, with nine rows, 433 pt tall: a field 12 pt down, 30 pt tall and 10 pt in from both
+  sides, with the prompt "Send To…" and the caret in it as the menu shows; the first row 7.5 pt under it;
+  40 pt rows; sections 9 pt apart; 5.5 pt under the last row.
+- Rows: Save to Library, Copy, Save..., Send via iMessage... | Edit, Retake | New Easel (a plus), then
+  each easel by name with the easel squiggle. An easel is picked in the menu itself: there is no
+  "Send To…" row opening a second list, which is what Cra had.
+- Cra: the same field and rows without Save to Library and Edit (no counterpart yet). Typing narrows
+  every row by its title, Return runs the picked row or the first one left, ↑ ↓ move, Escape ends the
+  mode. At most eight easels are listed, the latest edited first; typing reaches the others. What the
+  field does in Arc wasn't tried (Arc can only be looked at here), so the narrowing is Cra's reading
+  of it.
+- A capture sent to an easel that is open in a tab goes onto its canvas, which shows and saves it.
+  Before, it was written to the easel's file and the tab then saved its older copy over it, so the
+  capture never showed. Library ▸ Easels now follows an easel made, renamed or deleted while it shows.
+
+## Easel toolbar, measured (Arc 1.173.1, 17 Nov 2026)
+
+Read from 2x captures of a purple space's easel with the pointer over each button in turn, and from
+key presses on the canvas (CraCore `EaselToolbarLayout`, `Easel.Tool.key`; the app's `EaselToolbar`).
+
+- The bar is 44 pt tall, its 36 pt buttons 38 pt apart and 4 pt in. After Freehand comes a 5 pt gap
+  with a 1 pt line in its middle (#20212A on the bar's #080913), then Duplicate, 4 pt from the end:
+  313 pt in all.
+- The picked tool sits on #4E4F7F. A button under the pointer gets a darker fill, #393A58, Duplicate
+  too; the picked tool's fill doesn't change under the pointer. Cra's bar keeps its own fixed colours,
+  so the two fills are the same steps over it (white at 22 % and 14.5 %).
+- A tool under the pointer, and the picked tool, show their key in the button's bottom right corner:
+  a bold lowercase letter of about 10 pt, its right edge 5.5 pt in and its baseline 4.2 pt up. Image
+  i, Text t, Ellipse o, Rectangle r, Arrow a, Freehand p. The Pointer's button and Duplicate show none.
+- With the canvas holding the keyboard, R picked the rectangle, O the ellipse and V the pointer, and
+  Escape went from Freehand back to the pointer. I, T, A and P are taken from the letters drawn; they
+  weren't each pressed. Nothing happens until the canvas has been clicked.
+- Not measured: whether ⇧ with a letter picks the tool (Cra takes either case), and Arc's own cursors
+  per tool (its bundle has Pencil, Shape, Text and Arrow cursor pictures; Cra uses the system's).
+
+## New Space past the last space (Arc 1.173.1, 18 Nov 2026)
+
+From Arc's code (arm64, read with objdump: `ARCUI.EdgeFeedbackView` at 0x1009dc240, its driver at
+0x100215f1c and the lift at 0x10021d960) and a 120 Hz, 2x screen recording of four pulls on a dark
+space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView`).
+
+- A swipe left on the last space overscrolls the tab list on its rubber band, and that overscroll
+  drives the feedback at the sidebar's right edge. From the code: shown = overscroll / 15 pt and
+  ring = overscroll / 22.5 pt, each held to 0…1. In the recording the ring read 0.64 to 0.70 with
+  the list 14.5 pt out (0.64 by the code).
+- The feedback rides a spring toward "shown" (response 0.4 s, damping 0.8), not the overscroll
+  itself, so it swings a little past and settles. On every step of it: the disc's left edge is at
+  width + 5 − 47 × shown (30 pt disc, half way down, resting 12 pt inside the strip's edge; 10.75 pt
+  inside the sidebar's visible edge in the recording), its alpha is shown / 0.2, and the bulge's
+  opacity is 2 × shown.
+- The bulge is a radial gradient layer twice the strip's width and as tall, from the sidebar's ink
+  at 22 % at its centre to nothing at its rim. It slides from 10 pt inside the strip's right edge
+  until its centre is on that edge, and the strip clips it, so what shows is the left half of an
+  ellipse: widest at the disc, gone at the sidebar's top and bottom. In the recording it is 81 to
+  84 pt deep half way down and 33 levels strong at the edge, fading evenly to nothing 620 pt above
+  and below; the strip's own width isn't in the code read, so Cra takes 82 pt.
+- With the ring full the disc turns over within 0.2 s, growing to 1.14 and back (recording), and
+  Arc plays a generic haptic tick (`performFeedbackPattern: 0`), as it does when the ring stops
+  being full. Lifting the fingers starts a new space only if the ring has been full for more than
+  0.1 s; otherwise the feedback springs back out and nothing happens.
+- The ring is 2.5 pt (code) and runs from the top, counter-clockwise; the plus is 12 pt across
+  (recording). Colours on the dark space: ring white 93 %, plus white 80 %, the disc's inside darker
+  than the sidebar (black 22 % fits), turned over a plus of black 68 %, and 3 pt of shade under the
+  disc. Arc's asset catalog names them `AddSpacePlusProgressColor`, `…IconTintColor`,
+  `…BackgroundColor` and `…IconActivatedTintColor`: white or black in dark, and #2702C2 (Display P3)
+  with white in light. The same disc is the Add Space card in
+  Library ▸ Spaces (`SpaceManagementAddSpaceView`, 30 × 30 at 0x10039fcb0).
+- It works with the sidebar docked and with it hidden and out over the page.
+- Arc then opens its Create a Space page in the sidebar, and so does Cra ("Create a Space, measured").
+- Past the last space the list gives on Arc's own rubber band, which upstream measured past the
+  Library (docs/arc-reverse-engineering.md, "Swipe into the Library": 300 px of fingers for 20.5 pt,
+  D(1 − 1/(0.15 x / D + 1)) with x half the fingers' travel). It is about a quarter as giving as the
+  band Cra's space swipe has past its other end, so the ring fills slowly: about 330 pt of fingers
+  in a 254 pt sidebar. Cra uses it past the last space (`NewSpaceSwipe.overscroll`).
+- The disc's colours follow the app's appearance, not the space's: in macOS Dark Mode it is white
+  on every space (the recording's dark space, and other spaces by the report of the Arc user this
+  was built with). The catalog's light variant wasn't seen.
+- Not known: the strip's width in Arc's layout, and whether that band's D is the page's width (the
+  fit gave 215 pt; over this range it hardly matters).
+
+## Create a Space, measured (Arc 1.173.1, 18 Nov 2026)
+
+From a 2x still of the page, a 148 s screen recording read frame by frame (120 Hz), and Arc's code
+(the page is SwiftUI, `SpaceCreation/SpaceCreationView.swift`; its constants include the 36 pt rows
+and the 8 pt spacing). CraCore `SpaceCreationDraft`, `SpaceCreationLayout`, `SpaceCreationAnimation`;
+the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, in a 250 pt sidebar.
+
+- New Space is a page in the sidebar, after the last space, not a dialog. From the "+" past the
+  last space it pushes in over about 0.18 s; from the dock's "+" menu about 0.25 s, the window
+  taking the new space's colours on the way. Cancel brings the old space back from the left in
+  about 0.1 s. The sidebar's top row stays; the favorites and the tab list give way to the page.
+  It never draws over the web page on the way. While it is up the page area is the new space's
+  empty page in the draft's theme (Cra: the window shows no tab and no split until it closes).
+- A swipe back takes the page out under the fingers, the space's column coming back beside it. On
+  the lift it leaves past half way or on a flick (the rule for a page between spaces), else goes
+  back in over 0.2 s. CraCore `SpaceCreationSwipe`.
+- A picture of three tilted cards (64 × 41 pt, top 79 pt), "Create a Space" (about 16 pt bold, top
+  140 pt) and a two-line subtitle (about 13 pt, 16.5 pt apart, top 170 pt).
+- The name: a 223 × 35 pt field at 13.6, 231 (radius about 6 pt), white at 6 % on a dark sidebar and
+  about 60 % on a light one. It has the keyboard as the page opens (a blue caret, no focus ring),
+  the placeholder "Space name…", and a dashed 18 pt "+" at 21, 239.5 that opens the icon picker in
+  a popover under it (264 × 265 pt, Emoji and Icon). A picked icon takes the "+"'s place.
+- Profile: a 36 pt row 6 pt under the field, white at 8 % on dark (12 % under the pointer), with a
+  pill for the profile's name (about 21.5 pt tall) and an (i) 12.5 pt across. Its tip is Arc's own
+  bubble (navy 12/15/70 with text 157/159/212 on the dark navy theme, radius 10 pt), up as the
+  pointer arrives and fading over 0.25 s; Arc's reads "You can use a Profile to give this Space
+  its own logins, history, and browsing data." Cra shows it in its Arc tooltip (ArcTooltip) after
+  0.05 s, with the words its sheet had under Profile, and the Search Engine row has an (i) with the
+  sheet's words for that choice. The pill's menu is
+  a native one and isn't in a window recording; an item of it opens Create a new Profile. Cra's
+  menu has the rows of Arc's Change Profile menu: Default, the profiles, a line, New Profile….
+- Choose a Theme: a 36 pt row 7 pt under Profile. It opens the theme editor beside the sidebar
+  (347.5 × 496 pt, an arrow at the row), and every change shows at once on the sidebar, the page,
+  the button and the dock. A click in the sidebar closes it and the theme stays.
+- Create Space: 223 × 35.5 pt, ending 94 pt above the sidebar's bottom, a deep shade of the theme
+  (#A3164B on a pink #B8718A sidebar, #1C25FF on Arc's dark navy). Dim until the name has a
+  character, then on at once, and off again with an empty name. Cancel is a text button centred
+  73 pt above the bottom.
+- The dock under the page loses its Library and "+" buttons, its items stand 28 pt apart (33
+  before) and one more follows the last space: a lit dot, and the picked icon once a theme has
+  been chosen. The space that was open is dimmed.
+- Create Space, about 2.5 s. From Arc's code (0x102602250 to 0x102603974, and the press at
+  0x102604428) and its frames:
+  - The press runs `withAnimation(.easeInOut(duration: 0.4))`. The button and Cancel fade where
+    they stand (0.17 s). Each other part goes 80 pt down and out, 0.03 s after the one under it
+    (`.delay`): Choose a Theme 0.03, Profile 0.06, the name 0.09, the subtitle 0.12, the title 0.15.
+    A part has faded by half its slide (0.2 s; the name is 36 pt down when it is gone).
+  - The picture and the card are two faces of one thing: `rotation3DEffect` of π about the level
+    axis (x 1, y 0, z 0; anchor centre, anchorZ 0, perspective 1), a `scaleEffect` with its own x
+    and y, and an offset of half the page's height, all on `spring(response: 0.8,
+    dampingFraction: 1).delay(0.3)`. So its place and its angle keep step: edge-on 0.52 s in, half
+    way down. Measured at 120 Hz the drop is 1 − (1 + ωt)e^(−ωt) with ω 7.85 to within 3 % all the
+    way (534 pt in a 1250 pt window).
+  - The picture's top edge goes away first, and the card with the icon (62.5 × 79 pt, radius 5 pt)
+    comes round top edge nearest. The far edge is 0.57 of the near one at 75° and 0.82 at 17°: an
+    eye about 150 pt away. The width never changes; the height does: the 40 pt picture would stand
+    109 pt edge-on, and the card comes from 1.4 of its height down to its own (96 pt at 0.60 s,
+    88 at 0.73, 84 at 0.80, 79 at 1.0).
+  - The card shows through the picture before the turn (a white sheet over it, half there 0.4 s
+    in) and the picture's side cards show behind the card until about 0.85 s.
+  - A glow of the theme pulses behind the card at 1.3 to 1.5 s; the card fades at 1.8 to 2.0 s; the
+    space shows at about 2.5 s. A form opened after that is empty.
+  CraCore `SpaceCreationAnimation` (`drop`, `turn`, `height`); the view plays it as one transform
+  a frame, 120 a second.
+- The page lays itself out by the sidebar's width; its SwiftUI view compares the width with 227 and
+  190 (0x102602d4c, 0x102602ce8). Over 227 pt the rows carry a glyph. At 227 pt and under they
+  lose it and their label starts 16 pt in. At 190 pt and under the subtitle is one string that wraps
+  as it falls (three lines in a 165 pt sidebar) instead of breaking after "life,", and the Profile
+  row stacks: 60 pt tall, "Profile" and the (i) on a line centred 16 pt down, the pill under them,
+  23 pt tall, 8 pt inside the row's sides, its chevron at the end. Measured in a 165 pt sidebar.
+  Cra's Search Engine row stacks the same way, and also whenever its pill has no room beside it.
+- Cra's own: a new space starts on one random brand colour (#155, #170) where Arc starts on a
+  dark navy; the page has a Search Engine row under Choose a Theme, which Arc's has not (#306, so nothing the sheet offered is lost); the picture is Cra's drawing;
+  and the (i) tips carry Cra's own words.
+- Not seen: Escape, Return and Tab on the page (Cra: Escape cancels, Return creates); a click on
+  another space in the dock (Cra leaves the page for it); and whether a cancelled page keeps its
+  text (Cra's opens empty).
 
 ## Boosts, measured (Arc 1.172.1, Victor's Arc, 7 Nov 2026)
 
@@ -200,6 +409,96 @@ in this sweep (Essential Shortcuts window, Library pages).
   after a click, "Copy selector for this", "Copy selector for related", "Zap all related elements"), the hammer "Show /
   Hide Developer Tools", and an arrow.clockwise "Refresh this Page" (Cra shows it for JS, which runs on load). Delete asks "Delete this Boost?" in Arc's
   dialog. Reference captures: docs/screenshots/arc-boost-*.png.
+
+## Boosts, measured again (Arc 1.172.2, Victor's Arc on iana.org, 17 Nov 2026, #478)
+
+- The colour wheel (BoostsEditor.ColorPicker: HueRingBackdrop, DraggablePuck, ComplementaryColorControl;
+  CraCore BoostWheel): the big handle goes where it is dragged, up to 56 pt from the middle of the 133 pt
+  dotted square. Its direction is the hue, clockwise from 3 o'clock (red; yellow at 6, cyan at 9, purple
+  at 12), its distance the strength (236/248/236 a few points out, 193/163/81 at 56 pt toward half past 4).
+  The small handle sits an eighth of a turn clockwise at the same distance in a dark shade of that hue
+  (71/88/46 against the colour above) until dragged: either handle can be moved on its own and both
+  change the page, the small one setting the dark pixels' hue (Arc's `secondaryHueOffset`). A 2 pt line
+  joins them, and a faint circle through both shows the orbit.
+  Untinted, both are grey (130 and 68) and rest 40 pt out at 3 o'clock, in the brushed grey
+  frame; once tinted, the frame is a ring of every hue in the same order, not one saturation all round.
+  Matched again on 27 Nov 2026 (PR #889, Elia Orsini, side-by-side screenshots of Arc's editor sampled
+  pixel by pixel): the ring as 25 stops, one every 15° (`BoostWheel.ringGradient`: 235/76/57 at red,
+  209/252/93 at 6, 132/249/240 at 9, 129/55/245 at 12, pre-compensated so SwiftUI's gradient lands on
+  Arc's colours), a 7 pt frame with 16 pt corners over a 28 pt-cornered face, a 4 pt grid of 1 pt dots at 9.5 %
+  black, the ring's colours washed over the face at 6 %, and a hairline round each handle in its own hue,
+  nearly white, instead of a shadow.
+- Advanced color controls: a light popover under its button, arrow up, about 224 pt wide.
+- The Site Control Center's actions are Share, New Boost (a flat brush with a sparkle; tooltip "New
+  Boost"), Capture and Capture Full Page. A site with boosts gets a "Boosts" section between Extensions and
+  Settings ("Manage" on hover, like Extensions): one row per boost in the settings rows' style (glyph in a
+  circle, name, "Enabled" or "Disabled"; grey when off). A click on the row turns it on or off and keeps
+  the popover open; on hover a chevron shows at the right end, which opens that boost in the editor. The
+  More menu: Clear Cache, Clear Cookies, ─, Manage Boosts…, New Boost…, ─, Manage Extensions…, Add
+  Extension…. Cra keeps Copy URL in the second slot where a page can't be boosted (Arc not measured there).
+- Not matched: the code editor's first click in Arc wasn't measured (Cra's now focuses it at once).
+
+## Boost editor: hover and drag (Arc 1.176, Victor's Arc, Light Mode, 1 Dec 2026, #1045, #1041)
+
+- Every grey button (Invert, Advanced, Reset, Size, Case, Zap, Code) goes from #EBEBED to #DFDFE0 under the
+  pointer; Done's ✕ from #ABABAC to #939394. A font cell shows a #ECECEC disc under the pointer, and the picked
+  font a #D9D9D9 disc behind a grey "Aa" (not the accent colour). Each control shows its name as a tooltip, the
+  fonts theirs (System, Rounded, Serif, Monospace, then the family). The panel is #FDFDFF, its header #F5F5F7.
+  CraCore `BoostEditorLook`. Values are the capture's raw Display P3 numbers; Cra's editor sampled the same way
+  as Arc's reads the same (header 247, panel 253, buttons 239 through an sRGB conversion, both).
+- The panel moves when dragged by any part that isn't a control (the header around the title, the background
+  below Zap and Code); a drag on a control works the control. Closed and opened again, it is back 10 pt in and
+  215 pt down: Arc doesn't keep where it was put. Scenario `boost-editor` (`from://debug?boostDrag=x,y`).
+- New Boost on a site that has a Boost opens that Boost again; it never makes a second (#1041).
+
+## Theme editor: the slider and the dial (Arc 1.173.1, 18 Nov 2026)
+
+From Arc's SpaceStyleEditor code (arm64, read with objdump) and a 120 Hz, 2x screen recording of the
+intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `WaveSlider`, `GrainDial`).
+
+- Both controls tick: Arc plays a generic haptic (`performFeedbackPattern: 0`, now, 0x1017bd8e4)
+  when a value crosses a step, a multiple of the step lying between the old value and the new one,
+  ends included (0x1017bcf84). The editor calls that with 0.1 for one value and 0.2 for the other
+  (0x1017bcb0c, 0x1017bcd28). Which is which isn't certain from the code: the 0.2 one is held to
+  0…1 first, as a turned dial needs, so Cra ticks the slider at each tenth and the dial at each fifth.
+- The slider's wave is `SineWave {strength, frequency, phase}`, y = mid + strength × sin(phase +
+  x × frequency / width), with strength = maxAmplitude × value (0x1017c2198): a flat line at
+  nothing. In the recording it is 33.5 pt from trough to crest at full with its 5 pt line (20 pt at
+  0.54, 10.5 pt at 0.2), seven waves whatever the value.
+- The thumb grows with the value: held, 12.5 × 44.5 pt at nothing and 28 × 58.5 pt at full, its
+  width even between (21 pt at 0.54). At rest it is a tenth smaller (22 × 50.5 pt at 0.8): under
+  the pointer or held it scales to 1.1 on a spring (response 0.25, damping 0.9, 0x1017c18e4). Its
+  centre travels 202.8 pt.
+- Not seen: the dial turned slowly enough to count its ticks.
+
+## Zap, measured (Arc 1.172.2, Victor's Arc on example.com, 12 Nov 2026)
+
+- Zap on (the editor's Zap button, dark while on): the page card gets a 58 pt shelf under the page, which
+  ends above it (AX: the web area shrinks; the shelf is not over the page). The shelf takes the pane's
+  toolbar colour (34/34/34 on a dark page) with a 1 pt separator on top (56/56/56). It appears in one frame.
+- With nothing zapped the shelf says "Click elements on the page to **Zap** them" (13 pt, Zap bold in the
+  theme's tintedLight), centred between x 20 and Done. Done: 58.5 × 38 pt, 10 pt from the right, filled with
+  the theme's tintedLight (250/239/198 on Victor's #F8D558), its title in the theme's ink. Done ends Zap.
+- The element under the pointer: a 1 pt border in yellow 247/206/70 at 80 % and a fill that multiplies the
+  page by that yellow (white text turns 247/206/70, the 36 grey background 35/29/10), 4 pt outside the
+  element, 3 pt corners. Arc's overlay is native (BoostsEditorOverlayView); Cra draws it in the page.
+- A click asks first, in a popover 8 pt under the highlight, 2 pt left of it and as wide (426 pt for a
+  415 pt paragraph): a white-to-grey gradient (248/249/253 → 241/242/246), 14 pt corners, a row of 39 pt
+  buttons 9 pt in and 9 pt apart: "Zap this" (red gradient 236/94/82 → 229/60/47), "Zap all related
+  elements" (orange 240/129/87 → 233/97/46, takes the rest of the width), "Cancel" (grey 124 → 90), white
+  15 pt titles. Under them a 32.5 pt footer (233/233/237): the match count and the selector in 134/134/136,
+  e.g. `1  [lang="en"] [lang="zh"]` (Arc's candidates come sorted by matches, fewest first). It appears in one
+  frame. All colours here were read off the display, so Cra gives them as `color(display-p3 …)`.
+- "Zap this" hides the element and puts a 38 pt cell on the shelf (10 pt from the card's left edge and from
+  the shelf's top; 9 pt continuous corners; tintedLight; `square.slash` 13.5 pt in the ink), followed by
+  "← Click to unzap" 21.5 pt past the last cell. The editor's Zap button then shows the count instead of the bolt.
+- The pointer on a cell: the cell darkens (224/213/171), the page dims (black at 36 %: 36 → 23) and the hint
+  becomes a capsule 3 pt past the cells, 28.5 pt tall, in the theme's ink, reading "**Restore** <selector>".
+- A click on a cell unzaps at once, no question (the count drops). Arc 1.172.2 left the element hidden until a
+  reload; Cra shows it again at once.
+- Not measured: the gap between two cells (Arc stopped answering the pointer in Zap after AX presses; Cra uses
+  8 pt), what Arc does when the shelf runs out of room (its IndividualZapCell has overflow controls), and the
+  shelf in a light page's colours (Cra follows the toolbar colour and flips its text and separator).
 
 ## Previews, measured (Arc 1.172.1, Victor's signed-in Arc, 8 Nov 2026)
 
@@ -227,6 +526,10 @@ in this sweep (Essential Shortcuts window, Library pages).
   ~0.21 s, ghosting as it goes, over the window dimmed by about half. A 46 pt header: ✕, ‹ ›, the name
   and its age, then ⋯ and "Open in Preview ↗"; the picture fits 15 pt inside, over a blurred copy of
   itself. Cra: CraCore MediaPreview, Esc/← →/Space, ⋯ = Open, Show in Finder, Copy, Move to Trash.
+- Esc leaves the Library on every page as its back arrow does (Arc's `LibraryCloseSource.escape`; tried live in
+  Arc on Spaces and the other pages). Cra: CraCore `LibraryEscape`; an Esc that reached the window leaves, the page keeps
+  its own while it has the keys (Arc not tried there), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
+  Before, Esc did nothing on Spaces or on any page picked after it. Scenario library-escape-closes.
 - No ⋯ beside the search on Media and Boosts; the first item starts 15 pt (a media tile) or 10.5 pt
   (a boost's card) under the search field.
 - Easels page: the media grid's tiles, two to a row, newest first, no day headers and no ⋯; each a light
@@ -246,6 +549,13 @@ in this sweep (Essential Shortcuts window, Library pages).
   (Arc 1.171). Cra: CraCore `PeekAddress`; scenarios peek-sidebar-address and peek-card-bar-with-toolbar.
   Cra's own: #493's "Hide the Peek toolbar until you need it" keeps a bar that slides in either way, and
   while the field shows a Peek it offers only Copy Link (pins and the Site Control Center are the tab's).
+- Swipe to dismiss a Peek (GitHub #944, measured from the reporter's recording of Arc, 30 Nov 2026): two
+  fingers to the right over the page around the card shrink it (to 97.2 %) and slide it right over its
+  buttons, which move left; back left past the start it grows (to 103.6 %). Let go far enough right and it
+  closes into its link from there; otherwise it settles back in 0.19 s. A swipe that starts left does
+  nothing. ⇧⌘T bringing back a Peek grows it from the pointer and closes it back there, shrinking. Cra:
+  CraCore `PeekSwipe`, `PeekLayout.reopenOrigin`; scenarios peek-swipe-dismiss and peek-reopen-from-pointer.
+  The finger travel for the whole shrink (100 pt) and the close (60 pt) aren't in a recording.
 - Media grid: in a 305 pt column the tiles are 132 pt, 12 pt from the left, 16 pt apart, rows 8 pt
   apart; a video has a white ▶ over its picture.
 - Downloads and Archived Tabs: a "Filter" pill (73 × 36 pt) beside the search opens a panel in its

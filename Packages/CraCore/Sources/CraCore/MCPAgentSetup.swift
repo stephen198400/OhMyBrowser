@@ -22,7 +22,7 @@ public struct MCPConfigFile: Sendable, Equatable, Hashable {
     public func hash(into hasher: inout Hasher) { hasher.combine(path) }
 }
 
-/// An agent Settings ▸ Advanced ▸ Agents can add Cra to with one click, like the setup screens
+/// An agent Settings ▸ Agents can add Cra to with one click, like the setup screens
 /// of apps that work inside agents: the agent's own MCP settings file, written the way the
 /// agent's `mcp add` command writes it.
 public struct MCPAgentApp: Sendable, Equatable, Identifiable {
@@ -92,7 +92,7 @@ public enum MCPAgentSetup {
                     apps: ["Cursor"], bundleIDs: ["com.todesktop.230313mzl4w4u92"],
                     markers: [".cursor"], afterAdding: "Cursor lists From in Settings ▸ MCP; new chats can use it."),
         MCPAgentApp(id: "t3-code", name: "T3 Code", detail: "", popular: true,
-                    files: [codex, claudeCode], apps: ["T3 Code", "T3 Code (Alpha)"], bundleIDs: [],
+                    files: [codex, claudeCode], apps: ["T3 Code", "T3 Code (Alpha)", "T3 Code (Beta)", "T3 Code (Nightly)"], bundleIDs: [],
                     markers: [], afterAdding: "New T3 Code threads can use From."),
         MCPAgentApp(id: "conductor", name: "Conductor", detail: "", popular: true,
                     files: [claudeCode, codex], apps: ["Conductor"], bundleIDs: ["com.conductor.app"],

@@ -22,7 +22,7 @@
 #
 # Environment: CRA_SIGN_IDENTITY (default this fork's Developer ID), CRA_ARCHS (default
 # arm64; the feed is Apple silicon only, an x86_64 build is packaged but gets no feed),
-# CRA_R2_BUCKET (default from-updates), CRA_ALLOW_OLD_CEF=1 (see docs/release.md).
+# CRA_R2_BUCKET (default from-updates), CRA_ALLOW_OLD_ENGINE=1 / CRA_ALLOW_OLD_CEF=1 (see docs/release.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -104,12 +104,17 @@ if [ -z "${SPARKLE_PRIVATE_KEY:-}" ]; then
   [ "$KEYCHAIN_KEY" = "$PLIST_KEY" ] || fail "keychain Sparkle key '$SPARKLE_ACCOUNT' does not match SUPublicEDKey in resources/Info.plist"
 fi
 
-# A release ships the newest stable CEF: Chromium fixes security bugs only in its newest
-# version. CRA_ALLOW_OLD_CEF=1 ships the pinned one anyway (an urgent fix while the new CEF
-# is still building); say so in the release notes.
-if [ "${CRA_ALLOW_OLD_CEF:-}" != 1 ]; then
-  scripts/check-cef-update.sh --check ||
-    fail "CEF is behind (CRA_ALLOW_OLD_CEF=1 to ship it anyway)"
+# A release ships an engine with every security fix Chrome stable has shipped: Chromium fixes security bugs only in
+# its newest builds. CRA_ALLOW_OLD_ENGINE=1 ships the pinned one anyway (an urgent fix while the new engine
+# is still building); say so in the release notes. CRA_ENGINE=cef releases on CEF, with CEF's check.
+if [ "${CRA_ENGINE:-chromium}" = cef ]; then
+  if [ "${CRA_ALLOW_OLD_CEF:-}" != 1 ]; then
+    scripts/check-cef-update.sh --check ||
+      fail "CEF is behind (CRA_ALLOW_OLD_CEF=1 to ship it anyway)"
+  fi
+elif [ "${CRA_ALLOW_OLD_ENGINE:-}" != 1 ]; then
+  scripts/check-engine-update.sh --check ||
+    fail "the engine lacks Chrome stable's security fixes (CRA_ALLOW_OLD_ENGINE=1 to ship it anyway)"
 fi
 
 export CRA_VERSION="$VERSION" CRA_BUILD="$BUILD_NUMBER" CRA_SIGN_IDENTITY="$IDENTITY"

@@ -30,8 +30,7 @@ extension Shortcut {
     static func from(event e: NSEvent) -> Shortcut? {
         guard let chars = press(e)?.recordedKey else { return nil }
         let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
-        let special = [tab, left, right, up, down].contains(chars) || (chars.unicodeScalars.first.map { $0.value >= 0xF704 && $0.value <= 0xF71F } ?? false)
-        guard special || !flags.intersection([.command, .control, .option]).isEmpty else { return nil }
+        guard isRecordable(key: chars, modifiers: flags.rawValue) else { return nil }
         return Shortcut(chars, flags)
     }
 }
@@ -170,6 +169,9 @@ final class KeyBindingRegistry {
             // Arc: File ▸ Share…, the system's share list for the page (#279).
             KeyAction(id: "share", name: "Share…", section: .file, shortcuts: [], triggers: ["share", "airdrop"]),
             KeyAction(id: "capturePage", name: "Capture…", section: .file, shortcuts: [Shortcut("2", cmdShift)], triggers: ["capture", "screenshot"]),
+            // Arc's gptMessage (#828): no menu item, a shortcut and a command; Settings ▸ Max ▸ ChatGPT in the Command Bar.
+            KeyAction(id: ChatGPTCommandBar.actionID, name: ChatGPTCommandBar.actionName, section: .none, shortcuts: [Shortcut("g", cmdOpt)],
+                      triggers: ["chatgpt", "ask chatgpt", "gpt"]),
             // Arc: File ▸ Capture Full Page, Save Page As ⇧⌘S.
             KeyAction(id: "captureFullPage", name: "Capture Full Page", section: .file, shortcuts: [], triggers: ["full page", "screenshot"]),
             KeyAction(id: "capturePortrait", name: "Capture in Portrait Mode", section: .file, shortcuts: [], triggers: ["portrait", "mobile screenshot"]),
@@ -208,6 +210,14 @@ final class KeyBindingRegistry {
             // Arc's command bar (1.171): "clear" lists both, cache first, with a trash glyph.
             KeyAction(id: "clearCache", name: "Clear Cache and Refresh", section: .view, shortcuts: [], symbol: "trash"),
             KeyAction(id: "clearCookies", name: "Clear Cookies and Refresh", section: .view, shortcuts: [], symbol: "trash"),
+            // Cra's (#853): everything this site keeps (storage, IndexedDB, service workers, cookies), then a reload
+            // past the cache. After Arc's two, so "clear" still lists Clear Cache first.
+            KeyAction(id: "clearSiteData", name: "Clear Site Data and Refresh", section: .view, shortcuts: [],
+                      triggers: ["clear storage", "clear local storage", "reset site", "site data"], symbol: "trash"),
+            // The profile's saved passwords, on the site the window shows (#905): ⌥⌘P, P for Passwords (free in Cra and
+            // in Chrome; Victor chose a key of its own, 28 Nov).
+            KeyAction(id: "openPasswords", name: "Open Passwords", section: .none, shortcuts: [Shortcut("p", cmdOpt)],
+                      triggers: ["passwords", "password manager", "saved passwords", "logins", "keychain"], symbol: "key.fill"),
             // Arc: View ▸ Developer ▸ "Turn on/off Developer Mode for this site" (⌃D).
             KeyAction(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", section: .view, shortcuts: [Shortcut("d", .control)], triggers: ["developer mode", "dev mode"]),
             KeyAction(id: "resetZoom", name: "Zoom to Actual Size", section: .view, shortcuts: [Shortcut("0", cmd)], triggers: ["reset zoom"]),
@@ -238,7 +248,10 @@ final class KeyBindingRegistry {
             // Spaces
             KeyAction(id: "nextSpace", name: "Next Space", section: .spaces, shortcuts: [Shortcut(Shortcut.right, cmdOpt)], inCommandBar: false),
             KeyAction(id: "previousSpace", name: "Previous Space", section: .spaces, shortcuts: [Shortcut(Shortcut.left, cmdOpt)], inCommandBar: false),
-            KeyAction(id: "editSpace", name: "Edit Space…", section: .spaces, shortcuts: [], triggers: ["theme", "color", "emoji", "edit space"]),
+            // Arc's Spaces menu (Arc 1.171 over AX): Edit Theme… and Rename Space, where Cra had one Edit Space… sheet. Edit
+            // Theme… keeps that sheet's words, so "emoji" and "edit space" still find the way in.
+            KeyAction(id: "editTheme", name: "Edit Theme…", section: .spaces, shortcuts: [], triggers: ["theme", "color", "emoji", "edit space"]),
+            KeyAction(id: "renameSpace", name: "Rename Space", section: .spaces, shortcuts: [], triggers: ["rename space", "space name", "edit space"]),
             KeyAction(id: "changeProfile", name: "Change Profile", section: .spaces, shortcuts: [], triggers: ["profile", "change profile", "set profile"]),
             KeyAction(id: "deleteSpace", name: "Delete Space…", section: .spaces, shortcuts: [], triggers: ["delete space", "remove space"]),
             KeyAction(id: "manageSpaces", name: "Manage Spaces…", section: .spaces, shortcuts: [], triggers: ["manage spaces", "reorder spaces"]),
@@ -307,6 +320,10 @@ final class KeyBindingRegistry {
             // Arc's app menu shows ⌘♡ beside it, a glyph no key types (see buildMenus).
             KeyAction(id: "setDefaultBrowser", name: "Set as Default Browser", section: .app, shortcuts: [], triggers: ["default browser"]),
             KeyAction(id: "importData", name: "Import Bookmarks…", section: .app, shortcuts: [], triggers: ["import", "bookmarks"]),
+            // Not in Arc: Settings ▸ Agents, where Claude, Codex, Cursor and the others get Cra with one click (1 Dec 2026).
+            KeyAction(id: "connectAgent", name: "Connect an Agent…", section: .app, shortcuts: [],
+                      triggers: ["agent", "agents", "mcp", "claude", "claude code", "codex", "cursor", "ai agent"],
+                      symbol: "cursorarrow.motionlines"),
             // Chrome's app menu item and key; Arc has neither, only Settings ▸ Profiles ▸ Clear Browsing Data.
             KeyAction(id: "clearBrowsingData", name: "Clear Browsing Data…", section: .app, shortcuts: [Shortcut(Shortcut.delete, cmdShift)],
                       triggers: ["clear history", "delete history", "clear browsing data", "delete browsing data"], symbol: "trash"),
@@ -318,6 +335,9 @@ final class KeyBindingRegistry {
             // Arc: Help ▸ Essential Keyboard Shortcuts.
             KeyAction(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts", section: .help, shortcuts: [],
                       triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"], symbol: "keyboard"),
+            // Arc's Release Notes row and its command-bar keywords (MainMenu.nib, resourcesReleaseNotes, #1025).
+            KeyAction(id: "releaseNotes", name: "Release Notes", section: .help, shortcuts: [],
+                      triggers: ["release notes", "changelog", "whats new", "what's new", "cra updates"], symbol: "clock"),
             // Arc: Help ▸ Troubleshooting ▸ Reveal Arc Data, Copy Arc Info.
             KeyAction(id: "revealData", name: "Reveal From Data", section: .help, shortcuts: [], triggers: ["data folder", "reveal data"]),
             KeyAction(id: "copyAppInfo", name: "Copy From Info", section: .help, shortcuts: [], triggers: ["version", "copy info"]),

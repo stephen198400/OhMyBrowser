@@ -28,6 +28,11 @@ struct AdvancedPane: View {
                 SettingsToggleRow("Chrome engine for pages",
                                   detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when From restarts.",
                                   isOn: $store.settings.chromeEngine)
+                SettingsCardDivider()
+                // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
+                SettingsToggleRow("Power saving mode",
+                                  detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it.",
+                                  isOn: $store.settings.powerSavingMode)
             }
 
             SettingsHeader("Search").padding(.top, 20)
@@ -39,10 +44,10 @@ struct AdvancedPane: View {
                                   isOn: $store.settings.askOnPage)
                 SettingsCardDivider()
                 SettingsPlainRow("Search engine",
-                                   detail: "What you type in the command bar that isn’t an address is searched for here.",
+                                   detail: "What you type in the command bar that isn’t an address is searched for here, in the Default Profile. Other Profiles pick theirs in Profiles.",
                                    trailing: { EmptyView() }) {
                     HStack(spacing: 8) {
-                        SearchEnginePicker(store: store)
+                        SearchEnginePicker(store: store, profileID: nil)
                         Button("Manage Search Engines…") { actions.openURL(SearchEngines.settingsPage) }
                     }
                 }
@@ -73,6 +78,16 @@ struct AdvancedPane: View {
                 SettingsToggleRow("Boosts",
                                   detail: "Your Boosts restyle and change the sites they’re made for.",
                                   isOn: $store.settings.boostsEnabled)
+                SettingsCardDivider()
+                // Arc: "Show full URL when Toolbar is enabled".
+                SettingsToggleRow("Show full URLs in the toolbar",
+                                  detail: "The toolbar shows a page’s whole address instead of only its site.",
+                                  isOn: $store.settings.toolbarShowsFullURL)
+                SettingsCardDivider()
+                // GitHub #1003, not in Arc: off, a sideways swipe over the sidebar (a Magic Mouse's drift) switches nothing.
+                SettingsToggleRow("Swipe between spaces in the sidebar",
+                                  detail: "A two-finger swipe sideways over the sidebar switches to the next or previous space.",
+                                  isOn: $store.settings.swipeBetweenSpaces)
                 SettingsCardDivider()
                 // Arc: Settings ▸ Advanced "Play Arc sound effects".
                 SettingsToggleRow("Sound effects",
@@ -184,8 +199,10 @@ struct AdvancedPane: View {
 /// Chromium's default search engine, the one chrome://settings/searchEngines sets (Arc: Settings ▸
 /// Profiles ▸ Default Search Engine, beside "Search Settings"): its built-in engines and whichever is
 /// the default. The page adds, edits and removes the rest.
-private struct SearchEnginePicker: View {
+struct SearchEnginePicker: View {
     let store: SidebarStore
+    /// The profile whose card this is (nil is Default): the pick is that profile's own, as in Arc (#1057).
+    let profileID: UUID?
     @State private var engines: [ChromiumSearchEngine] = []
     @State private var selected = ""
 
@@ -196,19 +213,22 @@ private struct SearchEnginePicker: View {
         .labelsHidden()
         .fixedSize()
         .onAppear(perform: reload)
+        .onChange(of: profileID) { reload() }
     }
 
     private func reload() {
-        let current = SearchEngines.shared.defaultEngine(profilePath: nil, legacy: store.settings.searchEngine)
-        var list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn)
-        if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
-        engines = list
+        let path = store.profilePath(profile: profileID)
+        let current = SearchEngines.shared.defaultEngine(profilePath: path, legacy: store.settings.searchEngine)
+        // A profile that never loaded has no list of its own yet: Default's built-in engines are the same ones.
+        var list = SearchEngines.shared.keywords(profilePath: path).filter(\.isBuiltIn)
+        if list.isEmpty { list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn) }
+        engines = ChromiumSearchEngine.settingsChoices(builtIn: list, current: current)
         selected = current.keyword
     }
 
     private func pick(_ keyword: String) {
         guard let engine = engines.first(where: { $0.keyword == keyword }) else { return }
-        SearchEngines.shared.setDefault(engine, store: store)
+        SearchEngines.shared.setDefault(engine, profileID: profileID, store: store)
         selected = keyword
     }
 }

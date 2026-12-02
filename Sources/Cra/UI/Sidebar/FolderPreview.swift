@@ -72,7 +72,8 @@ final class FolderPreviewController {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.panelHovered, self.anchor?.isHovered != true, !self.extended else { return }
-                self.close()
+                // The pointer moved on, maybe to the next folder, whose preview is on its way: let it come (#743).
+                self.close(keepingNext: true)
             }
         }
         closeWork = work
@@ -119,8 +120,10 @@ final class FolderPreviewController {
         extended = true
     }
 
-    func close(restoreFocus: Bool = true) {
-        showWork?.cancel()
+    /// `keepingNext`: a preview another folder's hover has on its way still comes. Moving straight to the
+    /// folder above or below lost it, as closing this one cancelled the next one's open (#743).
+    func close(restoreFocus: Bool = true, keepingNext: Bool = false) {
+        if !keepingNext { showWork?.cancel() }
         closeWork?.cancel()
         guard let panel, isOpen else { folderID = nil; return }
         let wasKey = panel.isKeyWindow
@@ -364,7 +367,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         blur.material = .hudWindow
         blur.blendingMode = .behindWindow
         blur.state = .active
-        blur.maskImage = Self.mask(radius: FolderPreviewMetrics.corner)
+        blur.maskImage = NSImage.roundedMask(radius: FolderPreviewMetrics.corner)
         addSubview(blur)
         // Over hudWindow (27 + 0.52 × backdrop) this leaves ≈ 19 + 0.12 × backdrop, as Arc.
         shade.wantsLayer = true
@@ -415,18 +418,6 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-
-    private static func mask(radius r: CGFloat) -> NSImage {
-        let size = NSSize(width: r * 2 + 1, height: r * 2 + 1)
-        let image = NSImage(size: size, flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-        image.resizingMode = .stretch
-        return image
-    }
 
     func show(title: String, items: [FolderPreviewItem]) {
         field.placeholderAttributedString = NSAttributedString(string: "Search \(title)…", attributes: [

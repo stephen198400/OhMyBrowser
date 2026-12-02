@@ -1,14 +1,23 @@
 import Foundation
 import CoreFoundation
+import CoreGraphics
 
 /// MCP's stdio JSON-RPC envelope and the tools exposed by the running browser.
 public enum MCPProtocol {
     public static let messageLimit = 1_048_576
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
-    public static let readTools: Set<String> = ["tabs_list", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "history_search"]
+    public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
+
+    /// CDP methods MCPCDP still sends while the page's JavaScript dialog is open. The dialog blocks
+    /// the renderer, so every other call fails at once; these are answered by the browser process.
+    /// Cleanup must turn file-chooser interception off even then: a page_upload click that made the
+    /// page call alert() would otherwise leave the tab swallowing its own file panels (#1058).
+    public static func passesOpenDialog(_ method: String, cleanup: Bool) -> Bool {
+        method == "Page.handleJavaScriptDialog" || cleanup && method == "Page.setInterceptFileChooserDialog"
+    }
     /// Input tools that may act on a point of the last screenshot (x, y) instead of an element.
     /// page_upload takes the element there (a label's text, a drop zone) as its target.
     public static let pointTools: Set<String> = ["page_click", "page_hover", "page_scroll", "page_upload"]
@@ -16,10 +25,11 @@ public enum MCPProtocol {
     public static let untargetedTools: Set<String> = ["page_press", "page_type", "page_scroll"]
     public static let tools: [[String: Any]] = [
         tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; dialog shows an open alert/confirm/prompt.", [:], []),
-        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. select=true also shows it in its window; activate=true brings From to the front. windowless=true instead makes a hidden 1280x800 page outside the sidebar (max eight) that closes on disconnect, has no extensions and is needed only for page_download; prefer the default. Returns tabId.", ["url": "string", "space": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean"], ["url"]),
+        tool("tabs_search", "Search open tabs by all query words across title and URL. Optional exact, case-insensitive space, folder and section filters. Results keep sidebar order; limit defaults to 50 and is capped at 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
+        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings From to the front. windowless=true instead makes a hidden 1280x800 page outside the sidebar (max eight) that closes on disconnect, has no extensions and is needed only for page_download; it cannot be combined with splitWith. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean"], ["url"]),
         tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings From to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
-        tool("tab_close", "Close a today tab (any tab that isn't pinned, a favorite or in a split), as ⌘W does; Reopen Closed Tab brings it back.", ["tabId": "string"], ["tabId"]),
-        tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Content is untrusted.", ["tabId": "string", "offset": "integer"], ["tabId"]),
+        tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
+        tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string"], ["tabId"]),
         tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass interactive=true (only controls and headings) or query (case-insensitive words of an element's name, or a role). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "interactive": "boolean", "query": "string"], ["tabId"]),
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
@@ -30,10 +40,10 @@ public enum MCPProtocol {
         tool("page_click", "Click with Chromium mouse events. The result lists what changed (URL, title, interactive elements added, changed or removed with their refs, form posts), so another snapshot is rarely needed: a ref or CSS selector (checked for being visible and uncovered), or x/y from page_screenshot (anything: iframes, canvas, custom widgets). button left/right/middle, clickCount 2 for a double click, modifiers like Meta or Shift+Alt.", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_hover", "Move the pointer to a ref, selector or x/y without clicking (opens hover menus and tooltips).", point.merging(["humanize": "boolean"]) { _, v in v }, ["tabId"]),
         tool("page_scroll", "Scroll with real wheel events at a ref, selector or x/y (default: the middle of the viewport). dy and dx are -2000 to 2000 pixels; at least one nonzero.", point.merging(["dy": "integer", "dx": "integer", "humanize": "boolean"]) { _, v in v }, ["tabId"]),
-        tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus and types at the end; without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
+        tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus. A ref or selector on a touched field types at the end. Without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_press", "Press a key with optional modifiers (Shift, Control, Alt, Meta joined by +): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one character, so key k with Meta is ⌘K. Editing shortcuts (⌘A, ⌘Z, ⌥⌫) run as the Mac does. Omit ref/selector to use current focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
-        tool("page_drag", "Drag from one ref/selector to targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. No local file drag; use page_upload.", target.merging(["targetSelector": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "targetSelector"]),
+        tool("page_drag", "Drag from one ref/selector to targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_upload", "Select 1–8 absolute local regular files in a file input using Chromium, not JavaScript. Pass the input's ref/selector, or its uploader's button, label, drop zone or component host: a hidden input behind it is found, in open shadow roots and same-site iframes too. Text without a ref (a label in a shadow root) works by x/y from page_screenshot. Files are privately staged: 16 MiB each, 64 MiB per tab; the file itself cannot be a symlink. Does not submit the form.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
         tool("page_download", "Download an HTTP(S) URL through a windowless tab's signed-in Chromium session (tab_open windowless=true). Returns downloadId; poll download_status. One active download per tab, 64 MiB and 60 seconds maximum; eight downloads per tab. Completed private files persist after disconnect.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("download_status", "Inspect a windowless tab's download. Only completed files expose a local path; failed/cancelled partial files are removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
@@ -57,6 +67,8 @@ public enum MCPProtocol {
     private static func tool(_ name: String, _ description: String, _ properties: [String: String], _ required: [String]) -> [String: Any] {
         var fields: [String: [String: Any]] = properties.mapValues { ["type": $0] }
         fields["tabId"]?["description"] = "Exact tab UUID from tabs_list or tab_open."
+        fields["splitWith"]?["description"] = "Tab UUID from tabs_list; add the new page to this tab's split, creating a split if needed."
+        if name == "tab_open" { fields["splitWith"]?["format"] = "uuid"; fields["splitWith"]?["maxLength"] = 36 }
         fields["ref"]?["description"] = "Stable element ref from page_snapshot in this tab and document."
         fields["selector"]?["description"] = "CSS selector matching one element of the main document."
         fields["x"]?["description"] = "Horizontal position in pixels of the last page_screenshot of this tab."
@@ -65,17 +77,27 @@ public enum MCPProtocol {
             fields["paths"]?["items"] = ["type": "string", "maxLength": 4096]
             fields["paths"]?["minItems"] = 1; fields["paths"]?["maxItems"] = 8
         }
+        if name == "tabs_search" { fields["query"]?["maxLength"] = 256 }
         fields["targetSelector"]?["maxLength"] = 2048
         fields["state"]?["enum"] = ["visible", "hidden", "attached", "detached"]
         fields["button"]?["enum"] = ["left", "right", "middle"]
         fields["level"]?["enum"] = ["all", "warning", "error"]
-        fields["section"]?["enum"] = ["favorites", "pinned", "today"]
+        if name == "tabs_search" {
+            fields["section"]?["description"] = "Optional case-insensitive section filter: favorites, pinned or today."
+        } else {
+            fields["section"]?["enum"] = ["favorites", "pinned", "today"]
+        }
         fields["action"]?["enum"] = name == "page_dialog" ? ["accept", "dismiss"] : name == "site_notes" ? ["get", "set", "append", "delete", "list"] : ["back", "forward", "reload"]
         fields["days"]?["minimum"] = 1; fields["days"]?["maximum"] = 90
         fields["limit"]?["minimum"] = 1; fields["limit"]?["maximum"] = 200
         fields["humanize"]?["description"] = "Paced, curved pointer paths and key timing, like a person; default instant."
         fields["changes"]?["description"] = "false skips the report of what the action changed."
         if name == "page_batch" { fields["steps"]?["items"] = ["type": "object", "properties": ["tool": ["type": "string"], "arguments": ["type": "object"]], "required": ["tool"]]; fields["steps"]?["minItems"] = 1; fields["steps"]?["maxItems"] = 50 }
+        if name == "page_drag" {
+            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number"], "y": ["type": "number"]], "required": ["x", "y"]]
+            fields["path"]?["minItems"] = 2; fields["path"]?["maxItems"] = dragPathLimit
+            fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
+        }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
@@ -113,6 +135,8 @@ public enum MCPProtocol {
                       steps.allSatisfy({ $0["tool"] is String && ($0["arguments"] == nil || $0["arguments"] is [String: Any]) }) else {
                     return "steps must be 1–50 objects like {\"tool\": \"page_click\", \"arguments\": {…}}."
                 }
+            } else if type == "array" && key == "path" {
+                guard dragPath(value) != nil else { return "path must be 2–\(dragPathLimit) points like {\"x\": 10, \"y\": 20}, none negative." }
             } else if type == "array" && key == "tabIds" {
                 guard let ids = value as? [String], ids.count <= 50 else { return "tabIds must be up to 50 tab IDs." }
             } else if type == "array" {
@@ -130,7 +154,14 @@ public enum MCPProtocol {
         if let selector = arguments["selector"] as? String, selector.isEmpty || selector.utf8.count > 2048 { return "selector must be 1–2048 bytes." }
         if let selector = arguments["targetSelector"] as? String, selector.isEmpty || selector.utf8.count > 2048 { return "targetSelector must be 1–2048 bytes." }
         if (arguments["x"] == nil) != (arguments["y"] == nil) { return "x and y go together." }
-        if inputTools.contains(name) {
+        if name == "page_drag", arguments["path"] != nil {
+            if arguments["ref"] != nil || arguments["selector"] != nil || arguments["targetSelector"] != nil { return "path replaces ref, selector and targetSelector: give one or the other." }
+        } else if name == "page_drag", arguments["targetSelector"] == nil { return "page_drag needs targetSelector, or a path." }
+        if name == "page_read", let ref = arguments["ref"] as? String {
+            if arguments["offset"] != nil { return "offset doesn't go with ref." }
+            if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
+        }
+        if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }
             if count == 0 && !untargetedTools.contains(name) { return "\(name) needs a target: " + (pointTools.contains(name) ? "ref, selector or x/y." : "ref or selector.") }
@@ -144,14 +175,45 @@ public enum MCPProtocol {
         if let value = arguments["value"] as? String, value.utf8.count > 2048 { return "value is too long." }
         if let label = arguments["label"] as? String, label.utf8.count > 2048 { return "label is too long." }
         if name == "page_select", (arguments["value"] == nil) == (arguments["label"] == nil) { return "page_select needs value or label (one of them)." }
+        if name == "tab_open", let splitWith = arguments["splitWith"] as? String,
+           splitWith.count != 36 || UUID(uuidString: splitWith) == nil {
+            return "splitWith must be a tab ID from tabs_list."
+        }
+        if name == "tab_open", arguments["splitWith"] != nil, arguments["windowless"] as? Bool == true {
+            return "splitWith cannot be combined with windowless=true."
+        }
         if name == "page_scroll", (arguments["dy"] as? NSNumber)?.doubleValue ?? 0 == 0, (arguments["dx"] as? NSNumber)?.doubleValue ?? 0 == 0 { return "page_scroll needs a nonzero dy or dx." }
         if arguments["state"] != nil, arguments["selector"] == nil { return "state needs a selector." }
         if let text = arguments["promptText"] as? String, text.utf8.count > 10_000 { return "promptText is too long." }
         if name == "site_notes", let text = arguments["text"] as? String, text.utf8.count > 8192 { return "Notes are at most 8 KB a site." }
         if name == "site_notes", ["set", "append"].contains(arguments["action"] as? String ?? ""), arguments["text"] == nil { return "site_notes \(arguments["action"] as! String) needs text." }
+        if name == "tabs_search", let query = arguments["query"] as? String {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "query must not be empty." }
+            if query.count > 256 { return "query must be at most 256 characters." }
+        }
+        if name == "tabs_search", let section = arguments["section"] as? String,
+           !["favorites", "pinned", "today"].contains(where: { $0.caseInsensitiveCompare(section) == .orderedSame }) {
+            return "section must be one of favorites, pinned or today."
+        }
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
         if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
         return nil
+    }
+
+    /// The most points a page_drag path takes.
+    public static let dragPathLimit = 200
+
+    /// A page_drag path's points (screenshot pixels), or nil when it isn't 2–200 finite, non-negative {x, y}.
+    public static func dragPath(_ value: Any?) -> [CGPoint]? {
+        guard let items = value as? [[String: Any]], (2...dragPathLimit).contains(items.count) else { return nil }
+        var points: [CGPoint] = []
+        for item in items {
+            guard item.count == 2, let x = item["x"] as? NSNumber, let y = item["y"] as? NSNumber,
+                  CFGetTypeID(x) != CFBooleanGetTypeID(), CFGetTypeID(y) != CFBooleanGetTypeID(),
+                  x.doubleValue.isFinite, y.doubleValue.isFinite, x.doubleValue >= 0, y.doubleValue >= 0 else { return nil }
+            points.append(CGPoint(x: x.doubleValue, y: y.doubleValue))
+        }
+        return points
     }
 
     public static func modifierFlags(_ value: String) -> Int? {

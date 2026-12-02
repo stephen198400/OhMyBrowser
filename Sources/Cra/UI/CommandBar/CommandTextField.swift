@@ -51,6 +51,7 @@ final class CommandTextField {
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         coordinator.field = field
+        coordinator.undo = FieldTypingUndo(field: field) { [weak coordinator] text in coordinator?.restoreTyped(text) }
         return field
     }
 
@@ -69,6 +70,8 @@ final class CommandTextField {
         }
         if coord.appliedVersion != controller.fieldTextVersion {
             coord.appliedVersion = controller.fieldTextVersion
+            // Text the bar put in itself (opening, a completion accepted): typing before it isn't undone into it.
+            coord.undo?.reset(text: controller.fieldText)
             coord.suppressChange = true
             field.stringValue = controller.fieldText
             coord.lastTyped = controller.fieldText
@@ -77,6 +80,7 @@ final class CommandTextField {
             DispatchQueue.main.async {
                 field.window?.makeFirstResponder(field)
                 guard let editor = field.currentEditor() else { return }
+                coord.undo?.adopt(editor)
                 if selected { editor.selectAllShowingStart() } else { editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0) }
             }
         }
@@ -102,8 +106,23 @@ final class CommandTextField {
         var lastTyped = ""
         var suppressChange = false
         var pendingCompletion: String?
+        /// ⌘Z for what was typed (#809).
+        var undo: FieldTypingUndo?
 
         init(controller: CommandBarController) { self.controller = controller }
+
+        /// An undo or redo brings back `text` as typed: in the field with the caret at its end, listed without a
+        /// completion (as after deleting).
+        func restoreTyped(_ text: String) {
+            guard let field else { return }
+            suppressChange = true
+            field.stringValue = text
+            lastTyped = text
+            pendingCompletion = nil
+            field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+            suppressChange = false
+            controller.update(query: text, allowCompletion: false)
+        }
 
         func applyCompletion(_ completion: String) {
             guard let field, let editor = field.currentEditor() else { return }
@@ -120,6 +139,7 @@ final class CommandTextField {
         /// Show the arrowed-to row's text, or restore what was typed.
         func showPreview(_ text: String?) {
             guard let field else { return }
+            undo?.interrupted()
             let shown = text ?? controller.query
             suppressChange = true
             field.stringValue = shown
@@ -145,12 +165,28 @@ final class CommandTextField {
             guard !suppressChange, let field else { return }
             let text = field.stringValue
             let deleting = text.count < lastTyped.count || (pendingCompletion != nil && text == lastTyped)
+            // Space typed (not pasted) after a keyword scopes the bar to its engine (#944).
+            let typedSpace = NSApp.currentEvent.map { $0.type == .keyDown && $0.charactersIgnoringModifiers == " " } ?? false
+            if controller.enterScopeBySpace(before: lastTyped, after: text, typed: typedSpace) {
+                pendingCompletion = nil
+                return
+            }
+            undo?.adopt(field.currentEditor())
+            undo?.typed(from: lastTyped, to: text)
             lastTyped = text
             pendingCompletion = nil
             controller.update(query: text, allowCompletion: !deleting)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // ⌃J and ⌃K move the selection, as in Arc (#1102): the field would delete to the end of the line on ⌃K
+            // (deleteToEndOfParagraph:) and do nothing on ⌃J (noop:).
+            if let e = NSApp.currentEvent, e.type == .keyDown,
+               let step = CommandBarSelectionKeys.step(character: e.charactersIgnoringModifiers,
+                                                       controlOnly: e.modifierFlags.intersection([.control, .command, .option, .shift]) == .control) {
+                controller.moveSelection(by: step)
+                return true
+            }
             switch selector {
             case #selector(NSResponder.moveDown(_:)):
                 controller.moveSelection(by: 1); return true

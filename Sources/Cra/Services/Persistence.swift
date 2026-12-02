@@ -34,7 +34,9 @@ enum AppPaths {
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent(folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        return base
+        // Through any symbolic link, as Chromium names its user data folder: a folder moved to another disk with a
+        // link left in its place made every profile but Default fail to load (#906).
+        return DataFolderPath.resolved(base)
     }()
     static var chromiumCache: URL { supportDir.appendingPathComponent("Chromium", isDirectory: true) }
     static var favicons: URL {
@@ -106,6 +108,31 @@ final class JSONStore<T: Codable> {
         persistenceQueue.sync { write(value) }
     }
 
+    /// Writes a save still waiting out its delay now, after any write in flight, as saveNow does: a test that reads the
+    /// file next, as a relaunch would, waits for nothing.
+    func flush() {
+        guard let item = pending else { return }
+        pending = nil
+        // On the queue the timer can't run it in between, and cancelled it never runs again.
+        persistenceQueue.sync {
+            item.perform()
+            item.cancel()
+        }
+    }
+
+    /// Writes `data` over the file at `url` atomically, the copy it replaces kept as `<name>.bak`. Every save does,
+    /// and sync when it writes an easel's file.
+    /// `backup` false leaves the last `.bak` as it is (JSONStore's saves between two backups).
+    static func replace(_ url: URL, with data: Data, backup: Bool = true) throws {
+        let fm = FileManager.default
+        let bak = url.appendingPathExtension("bak")
+        if backup, fm.fileExists(atPath: url.path) {
+            try? fm.removeItem(at: bak)
+            try? fm.copyItem(at: url, to: bak)
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
     private func write(_ value: T) {
         let started = Perf.now()
         defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
@@ -114,15 +141,12 @@ final class JSONStore<T: Codable> {
             CraLog.fault("\(url.lastPathComponent) not saved, encoding failed: \(error)")
             return
         }
-        let fm = FileManager.default
-        let bak = url.appendingPathExtension("bak")
-        if fm.fileExists(atPath: url.path), lastBackup.map({ Date().timeIntervalSince($0) >= backupEvery }) ?? true {
-            try? fm.removeItem(at: bak)
-            try? fm.copyItem(at: url, to: bak)
-            lastBackup = Date()
-        }
+        // From: the .bak is re-copied at most every `backupEvery`, not on every save.
+        let backup = FileManager.default.fileExists(atPath: url.path)
+            && (lastBackup.map({ Date().timeIntervalSince($0) >= backupEvery }) ?? true)
+        if backup { lastBackup = Date() }
         do {
-            try data.write(to: url, options: .atomic)
+            try Self.replace(url, with: data, backup: backup)
             Perf.count(.fileSaved, url.lastPathComponent)
         } catch {
             CraLog.fault("\(url.lastPathComponent) not saved: \(error.localizedDescription)")

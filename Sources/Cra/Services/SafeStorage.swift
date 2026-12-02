@@ -213,6 +213,47 @@ enum ChromiumCrypto {
 
 // MARK: - SQLite
 
+/// A read-only snapshot of a database another app may hold open: the file and
+/// its -wal/-shm are copied to a temporary folder first, so the read never
+/// touches (or waits on) the original.
+final class SQLiteSnapshot {
+    private var db: OpaquePointer?
+    private let dir: URL
+
+    init?(copying url: URL) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        dir = fm.temporaryDirectory.appendingPathComponent("cra-import-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for suffix in ["", "-wal", "-shm", "-journal"] where fm.fileExists(atPath: url.path + suffix) {
+                try fm.copyItem(atPath: url.path + suffix, toPath: dir.appendingPathComponent(url.lastPathComponent + suffix).path)
+            }
+        } catch {
+            try? fm.removeItem(at: dir)
+            return nil
+        }
+        guard sqlite3_open_v2(dir.appendingPathComponent(url.lastPathComponent).path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+            try? fm.removeItem(at: dir)
+            return nil
+        }
+    }
+
+    deinit {
+        sqlite3_close(db)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func columns(of table: String) -> Set<String> {
+        Set(rows("SELECT name FROM pragma_table_info('\(table)')").compactMap { $0["name"] as? String })
+    }
+
+    func scalar(_ sql: String) -> Any? { rows(sql).first?.values.first }
+
+    /// Rows as [column: Int64 | Double | String | Data].
+    func rows(_ sql: String) -> [[String: Any]] { SQLite.rows(db, sql) }
+}
+
 enum SQLite {
     static func rows(_ db: OpaquePointer?, _ sql: String) -> [[String: Any]] {
         var stmt: OpaquePointer?

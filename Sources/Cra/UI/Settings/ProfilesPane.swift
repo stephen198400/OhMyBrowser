@@ -45,6 +45,16 @@ struct ProfilesPane: View {
                 }
             }
             SettingsFootnote("Where each Profile saves downloaded files. Choose Ask Where to Save Each File to pick a place every time.")
+            // Each profile's own search engine, as in Arc (#1057).
+            SettingsHeader("Search Engine").padding(.top, 20)
+            SettingsCard {
+                searchEngineRow(name: "Default", profileID: nil)
+                ForEach(store.profiles) { p in
+                    SettingsCardDivider()
+                    searchEngineRow(name: p.name, profileID: p.id)
+                }
+            }
+            SettingsFootnote("What each Profile searches when you type something that isn’t an address in the command bar.")
             // Chromium's per-profile website languages (#209); Arc leaves them to arc://settings/languages.
             SettingsHeader("Languages").padding(.top, 20)
             SettingsCard {
@@ -117,6 +127,8 @@ struct ProfilesPane: View {
                     guard panel.runModal() == .OK, let url = panel.url else { return }
                     l.folder = url.standardizedFileURL.path == DownloadDestinations.downloadsFolder.standardizedFileURL.path ? nil : url.path
                     l.askWhereToSave = false
+                    // A new folder is where the save panel starts too, as Chrome's does (#1091).
+                    l.lastSaveFolder = nil
                 }
                 store.settings.setDownloadLocation(l, profileID: profileID)
             })
@@ -150,6 +162,10 @@ struct ProfilesPane: View {
                 Text("Never").tag(AutoArchiveChoice.never)
             }
         }
+    }
+
+    private func searchEngineRow(name: String, profileID: UUID?) -> some View {
+        SettingsCardRow { Text(name).font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
     }
 
     private func languageRow(name: String, profileID: UUID?) -> some View {
