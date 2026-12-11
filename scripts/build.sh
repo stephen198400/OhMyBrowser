@@ -125,6 +125,7 @@ echo -n "APPL????" > "$APP/Contents/PkgInfo"
 [ -d resources/brand ] && cp -R resources/brand "$APP/Contents/Resources/brand"
 [ -d resources/blocklist ] && cp -R resources/blocklist "$APP/Contents/Resources/blocklist"
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
+[ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 
 IDENTITY="${CRA_SIGN_IDENTITY:--}"
 REUSE_FW=0

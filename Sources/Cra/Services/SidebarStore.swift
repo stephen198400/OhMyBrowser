@@ -1059,9 +1059,8 @@ extension SidebarStore {
             if !isPinned(id) || t.savedURL.isEmpty || t.savedURL == "about:blank" { t.savedURL = url }
             t.faviconKey = FaviconKey.key(after: t.faviconKey, goingTo: url)
         }
-        if let title {
-            t.noteTitle(title, pinned: isPinned(id))
-        }
+        it.data = .tab(t)
+        if let title { it.notePageTitle(title, errorPage: errorPage, pinned: isPinned(id)) }
         // Pages report titles and addresses over and over while they load, and every write to
         // `items` re-renders the sidebar's lists: only real changes are written.
         guard it != was else { return }
@@ -1070,7 +1069,7 @@ extension SidebarStore {
         // empty pane; the rows and the toolbar observe the tab themselves.
         if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
         // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
-        if it.data != was.data { sidebarFile.save(document, delay: 2) }
+        if it.data != was.data { sidebarSave.schedule(after: 2) }
     }
 
     /// The tab's error page is gone (ErrorPageTitle.committed): its row shows the saved title until the next page sets
@@ -2856,6 +2855,9 @@ extension SidebarStore {
         // Back into the folder it was closed from, if that's still in the space.
         let folder = entry.sourceFolderID.flatMap { items[$0]?.isFolder == true && spaceID(ofItem: $0) == sid ? $0 : nil }
         let parent = folder ?? (entry.wasPinned ? space.pinnedContainerID : space.todayContainerID)
+        // Back unselected (the Library's Restore, #1129): it came back now, so auto-archive counts from now, as for a
+        // background tab opened now; selected, noteShown stamps it.
+        if !select, var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
         it.parentID = parent
         it.children = []
         it.isUnread = false
