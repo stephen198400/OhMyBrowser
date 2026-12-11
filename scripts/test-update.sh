@@ -3,7 +3,7 @@
 # a "new" Cra, serves the new one from a local appcast on 127.0.0.1:8889 and opens the
 # old one as "CraTest" (own bundle id, own data dir, so it runs next to your Cra).
 #   scripts/test-update.sh            automatic updates on: downloads, shows the banner
-#   scripts/test-update.sh manual     automatic updates off: "New From Version Available"
+#   scripts/test-update.sh manual     automatic updates off: "New OhMyBrowser Version Available"
 #   scripts/test-update.sh idle       also restarts into the update by itself after 20 s
 #                                     without mouse or keyboard input
 #   scripts/test-update.sh again      reopen the old version without rebuilding
@@ -23,29 +23,19 @@ stop() {
   rm -f "$DIR/server.pid"
 }
 
-# A renamed copy: executable and helpers become CraTest*, so it is its own app.
-make_copy() {  # make_copy <From.app> <out dir> [idle seconds]
-  local src="$1" out="$2" idle="${3:-}" app pb=/usr/libexec/PlistBuddy
+# A renamed copy with its own bundle identifier and data directory.
+make_copy() {  # make_copy <OhMyBrowser.app> <out dir> [idle seconds]
+  local src="$1" out="$2" idle="${3:-}" app exe pb=/usr/libexec/PlistBuddy
   rm -rf "$out/CraTest.app" && mkdir -p "$out"
   ditto "$src" "$out/CraTest.app"
   app="$out/CraTest.app"
-  mv "$app/Contents/MacOS/From" "$app/Contents/MacOS/CraTest"
+  exe="$("$pb" -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")"
+  mv "$app/Contents/MacOS/$exe" "$app/Contents/MacOS/CraTest"
   $pb -c "Set :CFBundleExecutable CraTest" -c "Set :CFBundleIdentifier $DOMAIN" -c "Set :CFBundleName CraTest" \
+      -c "Set :CFBundleDisplayName CraTest" \
       -c "Add :LSEnvironment dict" -c "Add :LSEnvironment:CRA_DATA_DIR string $DIR/data" \
       -c "Add :LSEnvironment:CRA_UPDATE_FEED string http://127.0.0.1:$PORT/appcast.xml" "$app/Contents/Info.plist"
   [ -n "$idle" ] && $pb -c "Add :LSEnvironment:CRA_UPDATE_IDLE_SECONDS string $idle" "$app/Contents/Info.plist"
-  # CEF builds carry From Helper apps named after the executable; the Chromium engine's helpers
-  # live inside its framework and need no rename.
-  for h in "$app"/Contents/Frameworks/From\ Helper*.app; do
-    [ -e "$h" ] || continue
-    local name new
-    name="$(basename "$h" .app)"
-    new="CraTest${name#From}"
-    mv "$h/Contents/MacOS/$name" "$h/Contents/MacOS/$new"
-    $pb -c "Set :CFBundleExecutable $new" -c "Set :CFBundleName $new" "$h/Contents/Info.plist"
-    mv "$h" "$app/Contents/Frameworks/$new.app"
-    codesign --force --sign - --entitlements resources/CraHelper.entitlements "$app/Contents/Frameworks/$new.app" 2>/dev/null
-  done
   codesign --force --sign - --entitlements resources/Cra.entitlements "$app" 2>/dev/null
 }
 
@@ -64,9 +54,9 @@ if [ "$MODE" != again ] || [ ! -d "$DIR/old.app" ]; then
   echo "Building Cra 0.0.1 (old) and 0.0.2 (new)…"
   mkdir -p "$DIR"
   CRA_VERSION=0.0.1 CRA_BUILD=1000 scripts/build.sh debug > "$DIR/build.log" 2>&1
-  rm -rf "$DIR/old.app" && ditto build/From.app "$DIR/old.app"
+  rm -rf "$DIR/old.app" && ditto build/OhMyBrowser.app "$DIR/old.app"
   CRA_VERSION=0.0.2 CRA_BUILD=1001 scripts/build.sh debug >> "$DIR/build.log" 2>&1
-  make_copy build/From.app "$DIR/new"
+  make_copy build/OhMyBrowser.app "$DIR/new"
   rm -rf "$DIR/feed" && mkdir -p "$DIR/feed"
   ditto -c -k --keepParent "$DIR/new/CraTest.app" "$DIR/feed/Cra.zip"
   printf '<h3>Cra 0.0.2</h3><ul><li>A test update served from your Mac.</li><li>Nothing here is real.</li></ul>' > "$DIR/notes.html"
@@ -95,11 +85,11 @@ CraTest 0.0.1 is open (a separate test copy; your own Cra is untouched).
 Within a few seconds it finds 0.0.2 on the local feed.
 EOF
 case "$MODE" in
-  manual) echo "  - The sidebar shows \"New From Version Available\". Click it, or From ▸ Check for Updates…, then Download." ;;
+  manual) echo "  - The sidebar shows \"New OhMyBrowser Version Available\". Click it, or OhMyBrowser ▸ Check for Updates…, then Download." ;;
   idle)   echo "  - The sidebar shows \"An update is ready!\". Leave the mouse and keyboard alone for 20 s: CraTest restarts into 0.0.2 by itself." ;;
   *)      echo "  - The sidebar shows \"An update is ready!\". Click it to restart into 0.0.2, or quit CraTest to install on quit." ;;
 esac
 cat <<EOF
-  - After the update the sidebar says "From updated!"; From ▸ Check for Updates… then says you're up to date.
+  - After the update the sidebar says "OhMyBrowser updated!". OhMyBrowser ▸ Check for Updates… then says you're up to date.
 Run again with "again" to start over from 0.0.1, and "stop" when you're done.
 EOF

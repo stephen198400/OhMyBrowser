@@ -198,9 +198,6 @@ final class NowPlayingTrayView: NSView {
     private let favicons: FaviconCache
     private var cards: [UUID: any NowPlayingCard] = [:]
     private var order: [UUID] = []
-    /// The key of each agent tab's card in `cards` (Settings ▸ Agents ▸ Agent card in the sidebar): its own, as the same
-    /// tab can have a playing card too.
-    private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
@@ -223,7 +220,6 @@ final class NowPlayingTrayView: NSView {
         style = new
         for card in cards.values { card.removeFromSuperview() }
         cards = [:]
-        agentKeys = [:]
         order = []
         expanded = false
         drawerID = nil
@@ -273,15 +269,7 @@ final class NowPlayingTrayView: NSView {
         // replaced may still fire once, and then does nothing.
         observation &+= 1
         let generation = observation
-        var agents: [MCPAgentPresence.AgentCard] = []
         let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
-            // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
-            let onScreen = ui.nowPlaying.onScreen
-            let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen, enabled: MCPServer.shared.agentCard)
-            agents = stack.compactMap { item in
-                guard case .agent(let tab) = item else { return nil }
-                return ui.agentCards.first { $0.tab == tab }
-            }
             return ui.nowPlaying.shown.map { e in
                 let item = store.item(e.id)
                 let icon = favicons.image(forKey: item?.tab?.iconKey)
@@ -305,27 +293,16 @@ final class NowPlayingTrayView: NSView {
                 self.observe()
             }
         }
-        apply(shown, agents: agents)
+        apply(shown)
     }
 
-    private func apply(_ shown: [(NowPlaying.Entry, NowPlayingCardModel)], agents: [MCPAgentPresence.AgentCard] = []) {
-        // Oldest first, the newest in front: the playing tabs, then the agents' by their last step (cardStack).
-        for gone in agentKeys.keys where !agents.contains(where: { $0.tab == gone }) { agentKeys.removeValue(forKey: gone) }
-        let agentIDs = agents.map { card in
-            let key = agentKeys[card.tab] ?? UUID()
-            agentKeys[card.tab] = key
-            return key
-        }
-        let ids = shown.map(\.0.id) + agentIDs
+    private func apply(_ shown: [(NowPlaying.Entry, NowPlayingCardModel)]) {
+        let ids = shown.map(\.0.id)
         for (e, m) in shown {
             let fresh = cards[e.id] == nil
             let card = cards[e.id] ?? makeCard(e.id)
             card.apply(m)
             if fresh, style == .island { ui.nowPlaying.perform(e.id, .refreshMedia) }
-        }
-        for (key, a) in zip(agentIDs, agents) {
-            let card = cards[key] as? AgentCardView ?? makeAgentCard(key, tab: a.tab)
-            card.apply(card: a)
         }
         for (id, card) in cards where !ids.contains(id) {
             cards[id] = nil
@@ -343,83 +320,6 @@ final class NowPlayingTrayView: NSView {
         if let d = drawerID, !ids.contains(d) { drawerID = nil }
         place(animated: true)
         if countChanged { onCountChange?() }
-    }
-
-    /// An agent tab's card: a click opens its page in this window. A windowless page's has none to open: a click offers
-    /// Take Over in a menu under the agent's words (MCPAgentPresence.cardClick, Discussion #1123).
-    private func makeAgentCard(_ key: UUID, tab: UUID) -> AgentCardView {
-        let card = AgentCardView(tab: tab, colors: colors, windowless: MCPServer.shared.isWindowless(tab)) { [weak self] card in
-            guard let self else { return }
-            switch MCPAgentPresence.cardClick(windowless: MCPServer.shared.isWindowless(tab)) {
-            case .openPage:
-                CraLog.note("agent card: opens its page")
-                self.store.selectTab(tab, window: self.ui.windowID)
-            case .offerTakeOver:
-                let menu = self.takeOverMenu(card)
-                CraLog.note("agent card menu: " + menu.items.filter { !$0.isSeparatorItem }.map {
-                    $0.isEnabled && $0.action != nil ? $0.title : "'\($0.title)'"
-                }.joined(separator: " | "))
-                if self.debugClicking { return }
-                // Above the card, so its words stay in sight: the point is the menu's top left.
-                let top = card.isFlipped ? -4 - menu.size.height : card.bounds.maxY + 4 + menu.size.height
-                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: top), in: card)
-            }
-        }
-        card.restHeight = layoutStyle.collapsedHeight
-        card.corner = layoutStyle.corner
-        card.frame = restFrame(level: 0)
-        card.alphaValue = 0
-        addSubview(card, positioned: .below, relativeTo: nil)
-        cards[key] = card
-        return card
-    }
-
-    /// cra://debug?agentCards=<label>: the agent cards in the stack, front first, with their words.
-    var debugAgentCards: [String] { order.reversed().compactMap { (cards[$0] as? AgentCardView).map { "'\($0.text)'" } } }
-    /// cra://debug?agentCardClick=1: the front agent card's click; a windowless page's card logs its menu instead of
-    /// opening it, which would hold the scenario.
-    func debugClickAgentCard() {
-        guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first else { return CraLog.note("agent card: none to click") }
-        debugClicking = true
-        defer { debugClicking = false }
-        _ = card.accessibilityPerformPress()
-    }
-    private var debugClicking = false
-
-    /// cra://debug?agentCardHits=<label>: what a click on the front agent card's face, words, ring and middle lands on
-    /// ("card", or the class of the view that would take it instead), and whether a press there can drag the window.
-    var debugAgentCardHits: String {
-        guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first,
-              let frameView = window?.contentView?.superview else { return "none" }
-        let spots = card.debugSpots.map { name, p -> String in
-            let hit = frameView.hitTest(frameView.convert(card.convert(p, to: nil), from: nil))
-            return "\(name)=" + (hit === card ? "card" : hit.map { String(describing: type(of: $0)) } ?? "nothing")
-        }
-        return spots.joined(separator: " ") + " moves=\(card.mouseDownCanMoveWindow ? 1 : 0)"
-    }
-
-    /// cra://debug?agentCardTakeOver=1: Take Over in the front windowless card's menu.
-    func debugTakeOverAgentCard() {
-        guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first(where: \.windowless) else {
-            return CraLog.note("agent card: no windowless card")
-        }
-        MCPServer.shared.takeOver(windowless: card.tab)
-    }
-
-    /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
-    private func takeOverMenu(_ card: AgentCardView) -> NSMenu {
-        let menu = NSMenu()
-        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
-        words.isEnabled = false
-        menu.addItem(words)
-        menu.addItem(.separator())
-        let take = NSMenuItem(title: AgentPill.takeOverTitle, action: #selector(AgentCardTakeOver.takeOver(_:)), keyEquivalent: ".")
-        take.keyEquivalentModifierMask = .command
-        let target = AgentCardTakeOver(tab: card.tab)
-        take.target = target
-        take.representedObject = target
-        menu.addItem(take)
-        return menu
     }
 
     private func makeCard(_ id: UUID) -> any NowPlayingCard {
@@ -896,12 +796,4 @@ final class NowPlayingGhostRow: NSView {
             addSubview(iv)
         }
     }
-}
-
-/// Take Over in a windowless page's card menu (Discussion #1123).
-@MainActor
-final class AgentCardTakeOver: NSObject {
-    let tab: UUID
-    init(tab: UUID) { self.tab = tab }
-    @objc func takeOver(_ sender: Any?) { MCPServer.shared.takeOver(windowless: tab) }
 }

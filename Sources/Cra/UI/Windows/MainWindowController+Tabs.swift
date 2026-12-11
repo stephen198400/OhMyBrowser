@@ -138,22 +138,6 @@ extension MainWindowController {
         SidebarCreationMenuColors(ArcMenuTones(theme: store.focusedSpace(window: windowID).theme.shown, dark: SystemAppearance.shared.isDark))
     }
 
-    /// cra://debug?arcMenus=<label> (#822): the fill and title colour the capture menu, Back's history menu and the
-    /// sidebar's ••• menu open with, as sRGB hex, and the Mac's appearance.
-    func debugArcMenuColors(_ label: String) -> String {
-        func hex(_ c: NSColor) -> String {
-            let s = c.usingColorSpace(.sRGB) ?? c
-            return String(format: "#%02X%02X%02X", Int(s.redComponent * 255 + 0.5), Int(s.greenComponent * 255 + 0.5), Int(s.blueComponent * 255 + 0.5))
-        }
-        let capture = CaptureMenu(easels: [], choose: { _ in }).debugColors
-        let back = backForwardMenuColors()
-        let more = (shell.sidebarHost as? SidebarView)?.moreMenuColors()
-        return "arc menus \(label): capture=\(hex(capture.fill)) captureInk=\(hex(capture.ink))"
-            + " history=\(hex(back.fill)) historyInk=\(hex(back.ink))"
-            + " more=\(more.map { hex($0.fill) } ?? "-") moreInk=\(more.map { hex($0.ink) } ?? "-")"
-            + " dark=\(SystemAppearance.shared.isDark ? 1 : 0)"
-    }
-
     /// cra://debug?historyMenu=<label> (#416): the history menu's rows, width, the tail's offset
     /// from the button's centre and the gap from the button's bottom to the tail's tip, in points.
     func backForwardMenuReadout(_ label: String) -> String {
@@ -461,119 +445,6 @@ extension MainWindowController {
         }
     }
 
-    /// Testing without the pointer (cra://debug?captureToEasel=1): the visible page captured and
-    /// the capture menu's New Easel chosen.
-    func debugCaptureToEasel(send: Bool = false) {
-        currentBrowser?.captureScreenshot(params: #"{"format":"png"}"#) { [weak self] shot, _ in
-            MainActor.assumeIsolated {
-                let o = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                let png = (o?["data"] as? String).flatMap { Data(base64Encoded: $0) }
-                // send: Send To… the easel edited last, as if picked from its menu.
-                // A capture of the whole visible page, so it can go live like a dragged one.
-                guard let self, let b = self.currentBrowser, let png,
-                      let rt = self.browsers.visibleRuntime, let rect = self.pageScreenRect(rt) else { self?.captureFinished(.newEasel, png); return }
-                let area = CGRect(origin: .zero, size: rect.size)
-                self.captureSource(b, rect: area, page: rect.size) { [weak self] source in
-                    if send, let last = EaselFiles.all().first { self?.sendCapture(png, toEasel: last.id, source: source); return }
-                    self?.captureFinished(.newEasel, png, in: nil, source: source)
-                }
-            }
-        }
-    }
-
-    /// Where a capture came from, for an easel (Arc's WebCard): the page's address and title, its
-    /// CSS viewport and scroll, and the captured area in CSS pixels, read from the page.
-    func captureSource(_ b: CraBrowser, rect: CGRect, page: CGSize, done: @escaping (Easel.Capture?) -> Void) {
-        let url = b.currentURL, title = b.currentTitle
-        guard Easel.webAddress(url) != nil else { done(nil); return }
-        // Without the page's answer the capture keeps its address and title, and can't go live.
-        let plain = Easel.Capture(url: url, title: title.isEmpty ? nil : title, image: "", captured: Date())
-        var answered = false
-        let finish: (Easel.Capture) -> Void = { capture in
-            guard !answered else { return }
-            answered = true
-            done(capture)
-        }
-        // Chromium holds a page's answers back while its next address hasn't responded ("Still
-        // waiting for … to respond"), so the capture waited for ever and no easel was made. The
-        // picture is already taken: after the deadline it goes on without the page's scroll.
-        DispatchQueue.main.asyncAfter(deadline: .now() + ContentCapture.sourceAnswerWait) {
-            if !answered { CraLog.note("capture: the page didn't say where it is scrolled, sent without") }
-            finish(plain)
-        }
-        let script = "[scrollX, scrollY, innerWidth, innerHeight]"
-        let params = (try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        b.sendDevToolsMethod("Runtime.evaluate", params: params) { result, _ in
-            let v = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                .flatMap { ($0["result"] as? [String: Any])?["value"] as? [Double] }
-            DispatchQueue.main.async {
-                guard let v, v.count == 4, page.width > 0 else { finish(plain); return }
-                let k = v[2] / page.width  // CSS pixels per point (the page's zoom)
-                finish(Easel.Capture(url: url, title: title.isEmpty ? nil : title, image: "", captured: Date(),
-                                     viewport: .init(v[2], v[3]), scroll: .init(v[0], v[1]),
-                                     area: .init(x: rect.minX * k, y: rect.minY * k, width: rect.width * k, height: rect.height * k)))
-            }
-        }
-    }
-
-    /// The capture menu's choice, once the overlay is down.
-    func captureFinished(_ action: CaptureOverlay.Action?, _ png: Data?, in peek: LittleWindowController? = nil,
-                         from: (browser: CraBrowser, rect: CGRect, page: CGSize)? = nil) {
-        if action?.goesToAnEasel == true, let from, let png {
-            captureSource(from.browser, rect: from.rect, page: from.page) { [weak self] source in
-                self?.captureFinished(action, png, in: peek, source: source)
-            }
-            return
-        }
-        captureFinished(action, png, in: peek, source: nil)
-    }
-
-    private func captureFinished(_ action: CaptureOverlay.Action?, _ png: Data?, in peek: LittleWindowController?, source: Easel.Capture?) {
-        captureOverlay = nil
-        if let peek {
-            if peek.canCapturePage, action != nil || NSApp.isActive { peek.focusPage() }
-        } else if action != nil || NSApp.isActive, window?.isVisible == true {
-            window?.makeKey()
-            currentBrowser?.setFocused(true)
-        }
-        switch action {
-        case .copy?:
-            guard let png else { return }
-            PageCommands.copyCapture(png)
-            if let peek { peek.showToast("Screenshot Copied to Clipboard") } else { showToast("Screenshot Copied to Clipboard") }
-        case .save?:
-            if let png { saveCapture(png, over: peek?.window) }
-        case .message?:
-            if let png { sendCaptureViaMessages(png, in: peek) }
-        case .newEasel?:
-            guard let png, let easel = EaselFiles.create(withPicture: png, source: source) else { return }
-            _ = store.createTab(url: easel.url, title: easel.title, select: true, window: windowID)
-            revealForLittleWindowEasel(from: peek)
-        case .sendToEasel(let id)?:
-            guard let png else { return }
-            sendCapture(png, toEasel: id, source: source)
-            revealForLittleWindowEasel(from: peek)
-        case .retake?:
-            capturePage(in: peek)
-        case .edit?, nil:
-            // Edit stays in the capture (its editor); it never ends the mode.
-            break
-        }
-    }
-
-    /// Arc's "Send via iMessage…": Messages' compose sheet with the capture attached.
-    private func sendCaptureViaMessages(_ png: Data, in peek: LittleWindowController? = nil) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("From Captures", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(PageCommands.captureFileName())
-        guard (try? png.write(to: url)) != nil, let service = NSSharingService(named: .composeMessage),
-              service.canPerform(withItems: [url]) else {
-            showCaptureToast("Messages Isn't Available", in: peek)
-            return
-        }
-        service.perform(withItems: [url])
-    }
-
     // MARK: Arc parity (docs/arc-parity.md)
 
     /// Arc's Window ▸ Stay On Top: the window floats over other apps' windows.
@@ -669,22 +540,6 @@ extension MainWindowController {
     func copyURLAsQuote() { PageCommands.copyURLAsQuote(self) }
     func savePageAs() { PageCommands.savePageAs(self) }
     func installPageAsApp() { PageCommands.installApp(self) }
-
-    func captureFullPage() {
-        captureOverlay?.close()
-        PageCommands.captureFullPage(self)
-    }
-
-    func capturePortrait() {
-        captureOverlay?.close()
-        PageCommands.capturePortrait(self)
-    }
-
-    /// The toast's Save: Arc's "Save Capture Image" panel, in Downloads.
-    private func saveCapture(_ png: Data, over sourceWindow: NSWindow? = nil) {
-        guard let window = sourceWindow ?? window else { return }
-        PageCommands.saveCapture(png, over: window, host: self)
-    }
 
     // MARK: Tab switcher
 

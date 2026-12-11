@@ -84,7 +84,7 @@ final class JSONStore<T: Codable> {
     private var lastBackup: Date?
     private let encoder: JSONEncoder = {
         let e = JSONEncoder()
-        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.outputFormatting = [.sortedKeys]
         e.dateEncodingStrategy = .iso8601
         return e
     }()
@@ -101,7 +101,7 @@ final class JSONStore<T: Codable> {
 
     func load(or fallback: () -> T) -> T {
         guard let data = try? Data(contentsOf: url) else { return fallback() }
-        do { return try Perf.time(.jsonLoad) { try decoder.decode(T.self, from: data) } } catch {
+        do { return try decoder.decode(T.self, from: data) } catch {
             // Corrupt file: keep it aside for forensics and start fresh.
             CraLog.fault("\(url.lastPathComponent) unreadable, set aside as .corrupt: \(error)")
             try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt"))
@@ -150,8 +150,6 @@ final class JSONStore<T: Codable> {
     }
 
     private func write(_ value: T) {
-        let started = Perf.now()
-        defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
         let data: Data
         do { data = try encoder.encode(value) } catch {
             CraLog.fault("\(url.lastPathComponent) not saved, encoding failed: \(error)")
@@ -163,7 +161,6 @@ final class JSONStore<T: Codable> {
         if backup { lastBackup = Date() }
         do {
             try Self.replace(url, with: data, backup: backup)
-            Perf.count(.fileSaved, url.lastPathComponent)
         } catch {
             CraLog.fault("\(url.lastPathComponent) not saved: \(error.localizedDescription)")
         }

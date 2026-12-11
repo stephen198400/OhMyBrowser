@@ -158,7 +158,7 @@ private final class LibraryRailView: NSView {
     private let hairline = CALayer()
     private var buttons: [LibraryRailButton] = []
     private var back: SidebarGlyphButton?
-    private var page: LibraryPage = .media
+    private var page: LibraryPage = .easels
     let pages: [LibraryPage]
     /// The panel's reach back past the rail's leading edge (LibraryView.railStretch).
     var stretch: CGFloat = 0 { didSet { if stretch != oldValue { placeWash() } } }
@@ -389,7 +389,6 @@ private final class LibraryRailButton: NSView {
 private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     enum Row {
         case header(String)
-        case media([MediaLibrary.File])
         case easels([EaselEntry])
         case boost(Boost)
         case archived(ArchivedItem)
@@ -416,9 +415,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     var switchKnob = NSColor.white
     private var query = ""
     private var rows: [Row] = []
-    private var mediaHiddenObserver: NSObjectProtocol?
-    /// This page's files at MediaScanner: each window's Media page reads its own search's.
-    private let mediaPage = UUID()
     /// The width the grid rows were last sized for.
     private var gridWidth: CGFloat = 0
     private let searchBox = NSView()
@@ -431,7 +427,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private let table = LibraryTable()
 
     private let empty = LibraryEmptyView()
-    private var mediaCard: NSHostingView<MediaOptInCard>?
 
     init(page: LibraryPage, store: SidebarStore, actions: SidebarActions, favicons: FaviconCache) {
         self.page = page
@@ -499,12 +494,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit {
-        // Its files and its walk, if one waits, are no one's now.
-        let page = mediaPage
-        Task { @MainActor in MediaScanner.shared.forget(page) }
-    }
-
     override var isFlipped: Bool { true }
 
     func focusSearch() {
@@ -517,13 +506,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func observe() {
         withObservationTracking {
             _ = store.archive
-            _ = MediaScanner.shared.generation
             _ = BoostStore.shared.boosts
-            // An easel made, renamed or deleted, or a capture sent to one (it was only the archive
-            // changing, when a tab closed, that brought a new easel onto the page).
             _ = EaselFiles.Changes.shared.count
-            _ = store.settings.mediaLibraryEnabled
-            _ = store.settings.mediaFolders
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -534,29 +518,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     private func reload() {
         var out: [Row] = []
-        mediaCard?.isHidden = true
         switch page {
-        case .media:
-            guard store.settings.mediaLibraryEnabled else {
-                showMediaCard()
-                empty.show(symbol: "photo.on.rectangle", title: "", detail: nil)
-                break
-            }
-            // Read again whenever the page shows, a search changes or the folders change; the scan is
-            // cheap, off the main thread, and reads only the folders ticked.
-            // The search goes into the scan, so it finds what is older than the newest 500 too.
-            MediaScanner.shared.rescan(store.settings.mediaFolders, query: query, hidden: Set(store.settings.mediaHidden), for: mediaPage)
-            if mediaHiddenObserver == nil {
-                mediaHiddenObserver = NotificationCenter.default.addObserver(forName: MediaPreviewController.hidden, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { if self?.page == .media { self?.reload() } }
-                }
-            }
-            let all = MediaScanner.shared.files(for: mediaPage)
-            let shown = MediaLibrary.shown(all, query: query, hidden: Set(store.settings.mediaHidden))
-            out = MediaLibrary.rows(shown).map { .media($0) }
-            let state = MediaLibrary.emptyState(scanned: all, query: query)
-            empty.show(symbol: "photo.on.rectangle", title: state.title,
-                       detail: state.explains ? "Screenshots, pictures and videos in the folders you show appear here." : nil)
         case .easels:
             let all = EaselFiles.all()
             let shown = needle.isEmpty ? all : all.filter { $0.title.lowercased().contains(needle) }
@@ -589,7 +551,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         }
         rows = out
         needsLayout = true
-        empty.isHidden = !out.isEmpty || (page == .media && !store.settings.mediaLibraryEnabled)
+        empty.isHidden = !out.isEmpty
         scroll.isHidden = out.isEmpty
         // A running download's progress keeps its rows: they show the new numbers in place, so the hovered
         // row keeps its view and its speed tip (#1172). A rebuild took every row out of the window.
@@ -612,18 +574,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         menuGlyph.contentTintColor = label
         filterLabel.textColor = label
         empty.ink = ink
-    }
-
-    /// Arc's opt-in card, over the page until Show Media is pressed.
-    private func showMediaCard() {
-        let card = MediaOptInCard(dark: colors.isDark) { [store] in store.settings.mediaLibraryEnabled = true }
-        if let mediaCard { mediaCard.rootView = card } else {
-            let host = NSHostingView(rootView: card)
-            addSubview(host)
-            mediaCard = host
-        }
-        mediaCard?.isHidden = false
-        needsLayout = true
     }
 
     private static func grouped<T>(_ items: [T], date: KeyPath<T, Date>) -> [(String, [T])] {
@@ -661,7 +611,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         // 10.5 pt to a boost's card, 15 pt to the first media tile's; a day header brings its own.
         let gap: CGFloat
         switch rows.first {
-        case .media?, .easels?: gap = 15
+        case .easels?: gap = 15
         case .header?, nil: gap = 0
         default: gap = 10
         }
@@ -691,11 +641,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
         }
         empty.frame = scroll.frame
-        if let card = mediaCard {
-            let size = card.fittingSize
-            card.frame = NSRect(x: ((w - size.width) / 2).rounded(), y: max(56, ((bounds.height - size.height) / 2).rounded()),
-                                width: size.width, height: size.height)
-        }
     }
 
     // MARK: Search
@@ -712,31 +657,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     // MARK: ⋯ menu (Arc's Filter button; Cra's holds the page's actions)
 
-    /// Arc's "Show media" folders (its Library button's right-click menu; Cra's Media button).
-    static func mediaFoldersMenu(_ store: SidebarStore) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let header = NSMenuItem(title: "Show media", action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        for f in MediaLibrary.Folder.allCases {
-            let on = store.settings.mediaFolders.contains(f)
-            MenuItems.add(menu, f.title, on: on) {
-                if on { store.settings.mediaFolders.removeAll { $0 == f } } else { store.settings.mediaFolders.append(f) }
-            }
-        }
-        if store.settings.mediaLibraryEnabled {
-            menu.addItem(.separator())
-            MenuItems.add(menu, "Hide Media") { store.settings.mediaLibraryEnabled = false }
-        }
-        return menu
-    }
-
-    /// A rail button's right-click: Media's folders (Arc's Library button menu), and what Cra's ⋯
-    /// held before Arc's Filter took its place (Clear Archive).
     static func pageMenu(_ page: LibraryPage, store: SidebarStore, profile: String?) -> NSMenu? {
         switch page {
-        case .media: return mediaFoldersMenu(store)
         case .archive:
             let m = NSMenu()
             m.autoenablesItems = false
@@ -822,7 +744,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         if case .header = rows[row] { return 40 }
         // The list's own width: the table may not have its width yet when this is first asked.
-        if case .media = rows[row] { return MediaGridMetrics.rowHeight(width: bounds.width) }
         if case .easels = rows[row] { return MediaGridMetrics.rowHeight(width: bounds.width) }
         return 56
     }
@@ -857,18 +778,6 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             }
             v.delete = { [weak self] e in self?.deleteEasel(e) }
             v.show(entries, ink: colors.isDark ? .white : .black)
-            return v
-        case .media(let files):
-            let v = tableView.makeView(withIdentifier: .init("media"), owner: nil) as? MediaRowCell ?? MediaRowCell()
-            v.identifier = .init("media")
-            v.open = { [weak self, weak v] file, thumbnail in
-                // Arc previews the pick over the dimmed window; the Library and the space stay as they were.
-                guard let self, let window = v?.window else { return }
-                let files = self.rows.flatMap { row -> [MediaLibrary.File] in if case .media(let f) = row { return f } else { return [] } }
-                MediaPreviewController.shared.show(files, at: files.firstIndex(of: file) ?? 0, from: thumbnail, over: window)
-            }
-            v.fileMenu = { [weak self, store] file in MediaMenu.make(for: file, store: store) { if $0 == .hide { self?.reload() } } }
-            v.show(files, ink: colors.isDark ? .white : .black)
             return v
         case .archived(let e):
             let v = tableView.makeView(withIdentifier: .init("item"), owner: nil) as? LibraryItemCell ?? LibraryItemCell()
@@ -916,7 +825,7 @@ extension LibraryListView: NSMenuDelegate {
         let row = table.menuRow
         guard rows.indices.contains(row) else { return }
         switch rows[row] {
-        case .header, .media, .easels: break
+        case .header, .easels: break
         case .boost(let b) where BuiltInBoosts.isBuiltIn(b.id):
             // Cra's own Boosts (BuiltInBoosts) keep their name and stay: turning one off is all there is.
             MenuItems.add(menu, b.enabled ? "Turn Off" : "Turn On") {

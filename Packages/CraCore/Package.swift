@@ -11,7 +11,10 @@ let package = Package(
         .library(name: "CraCore", targets: ["CraCore"]),
     ],
     targets: [
-        .target(name: "CraCore"),
+        .target(
+            name: "CraCore",
+            swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]
+        ),
         .testTarget(name: "CraCoreTests", dependencies: ["CraCore"], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageVersions: [.v5]

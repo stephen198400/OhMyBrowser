@@ -34,23 +34,6 @@ struct ThemeOverlayTests {
         #expect(try JSONDecoder().decode(SpaceTheme.self, from: Data(unknown.utf8)).texture == .grain)
     }
 
-    /// An Arc import keeps the space's texture, on a one-colour theme, a gradient and both halves of an Auto one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1293"), arguments: ["grain", "sand", "denim", "tweed"])
-    func anArcImportKeepsItsTexture(overlay: String) throws {
-        let mods: [String: Any] = ["noiseFactor": 0.4, "intensityFactor": 1, "overlay": overlay]
-        let solid: [String: Any] = ["blendedSingleColor": ["_0": ["color": ["red": 0.2, "green": 0.4, "blue": 0.7, "alpha": 1], "modifiers": mods]]]
-        let gradient: [String: Any] = ["blendedGradient": ["_0": ["baseColors": [["red": 0.9, "green": 0.8, "blue": 0.3, "alpha": 1]], "modifiers": mods]]]
-        func space(_ background: [String: Any]) -> [String: Any] { ["customInfo": ["windowTheme": ["background": background]]] }
-        func variant(_ color: [String: Any], _ appearance: String) -> [String: Any] {
-            ["style": ["color": ["_0": color]], "contentOverBackgroundAppearance": appearance]
-        }
-        let want = try #require(ThemeOverlay(rawValue: overlay))
-        #expect(ArcThemeImport.theme(from: space(["single": ["_0": variant(solid, "dark")]]))?.texture == want)
-        #expect(ArcThemeImport.theme(from: space(["single": ["_0": variant(gradient, "light")]]))?.texture == want)
-        let auto = try #require(ArcThemeImport.theme(from: space(["appearanceBased": ["light": variant(gradient, "light"), "dark": variant(solid, "dark")]])))
-        #expect(auto.texture == want && auto.resolved(systemDark: true).texture == want)
-    }
-
     /// A grain layer under one 8-bit step changes no pixel but still costs a full-window blend every frame (#1068).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func grainUnderOneStepIsntDrawn() {

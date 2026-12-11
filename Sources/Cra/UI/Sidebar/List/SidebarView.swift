@@ -254,11 +254,7 @@ final class SidebarView: NSView {
     var debugPlayerFill: String { player.debugFillHex }
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
-    /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
-    var debugAgentCards: [String] { player.debugAgentCards }
-    func debugClickAgentCard() { player.debugClickAgentCard() }
-    func debugTakeOverAgentCard() { player.debugTakeOverAgentCard() }
-    var debugAgentCardHits: String { player.debugAgentCardHits }
+    // Debug agent card helpers removed.
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -329,7 +325,6 @@ final class SidebarView: NSView {
         guard page != shownLibrary, ui.libraryReveal == nil else { return }
         let opening = shownLibrary == nil && page != nil
         shownLibrary = page
-        if opening { ScreenshotWatcher.shared.libraryOpened() }
         if let page {
             let host = libraryHost ?? makeLibraryHost(page)
             host.page = page
@@ -899,8 +894,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             share.title = "Share"
             m.addItem(share)
         }
-        MenuItems.add(m, action: "capturePage", title: "Capture…") { actions.performAction("capturePage") }
-        MenuItems.add(m, action: "captureFullPage", title: "Capture Full Page") { actions.performAction("captureFullPage") }
         m.addItem(.separator())
         MenuItems.add(m, action: "toggleToolbar", title: "Show as Toolbar") { actions.performAction("toggleToolbar") }
         return m
@@ -1040,12 +1033,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 copy.active = m.active
                 accessories.append(copy)
-            case .reader(let open):
-                let tab = tabID
-                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: .regular,
-                                           help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
-                r.active = m.active
-                accessories.append(r)
+            case .reader:
+                continue
             case .extensions:
                 let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: .regular, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
@@ -1420,17 +1409,7 @@ final class SpaceDockView: NSView {
         syncQueued = false
         var spaces: [Space] = []
         var pending: SpaceCreationDraft?
-        var agentTabs: Set<UUID> = []
-        var agentNames: [UUID: String] = [:]
-        var spaceFaces = false
         withObservationTracking {
-            // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
-            // works in.
-            spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
-            if spaceFaces {
-                agentTabs = ui.agentTabIDs
-                agentNames = ui.agentNames
-            }
             colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
@@ -1483,14 +1462,6 @@ final class SpaceDockView: NSView {
                 return c
             }()
             c.show(icon: s.icon, title: s.title)
-        }
-        // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
-        let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
-        for s in spaces {
-            let tabs = agentTabs.filter { store.spaceID(ofItem: $0) == s.id }
-            let tip = withAgents.contains(s.id)
-                ? MCPAgentPresence.spaceFaceTip(agents: tabs.compactMap { agentNames[$0] }, tabs: tabs.count, space: s.title) : nil
-            cells[s.id]?.showAgent(tip)
         }
         order = ids
         refreshCells()
@@ -1802,12 +1773,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
     }
     private var title = ""
-    /// Mark in the sidebar ▸ Face on the space (Discussion #1123): an agent works in one of the space's tabs; the tip
-    /// says who and in how many.
-    private var agentTip: String?
-    private var agentFace: AgentFaceView?
-    /// Scenarios (cra://debug?spaceDock): " agent" on a cell that wears the face.
-    var agentLabel: String { agentTip == nil ? "" : "+agent" }
+    var agentLabel: String { "" }
     private var selected = false
     private var colors = SidebarColors()
     private var state: (Bool, Bool, Bool)?
@@ -1929,8 +1895,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func showSymbol(_ name: String?) {
         guard symbolName != name else { return }
         symbolName = name
-        // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
-        symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        symbol.image = name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
         // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.
         if symbol.superview == nil { symbol.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(symbol) }
@@ -1969,11 +1934,6 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
             dot.bounds = CGRect(x: 0, y: 0, width: d, height: d)
             dot.cornerRadius = d / 2
             dot.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        }
-        // The agent's face on the space's icon, at its top right (Face on the space).
-        if let face = agentFace, !face.isHidden {
-            let side = face.frame.width > 0 ? face.frame.width : 12
-            face.frame = NSRect(x: bounds.maxX - side + 2, y: bounds.maxY - side + 2, width: side, height: side)
         }
     }
 
@@ -2016,20 +1976,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     // Arc's tip: the space's name, its profile in a pill, then Go to Space N's keys for the
     // space's place in the order (⌃1–⌃9, the user's own if rebound; none past the ninth).
-    var text: String { agentTip ?? title }
-
-    func showAgent(_ tip: String?) {
-        guard tip != agentTip else { return }
-        agentTip = tip
-        if tip != nil, agentFace == nil {
-            let face = AgentFaceView(side: 8, ownsPointer: false)
-            addSubview(face)
-            agentFace = face
-        }
-        agentFace?.isHidden = tip == nil
-        if tip != nil { agentFace?.show(fill: colors.textPrimary) }
-        needsLayout = true
-    }
+    var text: String { title }
     var keys: [String] {
         guard let i = store.spaceOrder.firstIndex(of: spaceID), i < 9 else { return [] }
         return KeyBindingRegistry.shared.action("space\(i + 1)")?.primary?.caps ?? []

@@ -196,13 +196,6 @@ extension KeyBindingRegistry {
             KeyAction(id: "closeTab", name: "Close Tab", section: .file, shortcuts: [Shortcut("w", cmd)], triggers: ["close", "archive tab"]),
             // Arc: File ▸ Share…, the system's share list for the page (#279).
             KeyAction(id: "share", name: "Share…", section: .file, shortcuts: [], triggers: ["share", "airdrop"]),
-            KeyAction(id: "capturePage", name: "Capture…", section: .file, shortcuts: [Shortcut("2", cmdShift)], triggers: ["capture", "screenshot"]),
-            // Arc's gptMessage (#828): no menu item, a shortcut and a command; Settings ▸ Max ▸ ChatGPT in the Command Bar.
-            KeyAction(id: ChatGPTCommandBar.actionID, name: ChatGPTCommandBar.actionName, section: .none, shortcuts: [Shortcut("g", cmdOpt)],
-                      triggers: ["chatgpt", "ask chatgpt", "gpt"]),
-            // Arc: File ▸ Capture Full Page, Save Page As ⇧⌘S.
-            KeyAction(id: "captureFullPage", name: "Capture Full Page", section: .file, shortcuts: [], triggers: ["full page", "screenshot"]),
-            KeyAction(id: "capturePortrait", name: "Capture in Portrait Mode", section: .file, shortcuts: [], triggers: ["portrait", "mobile screenshot"]),
             KeyAction(id: "savePageAs", name: "Save Page As", section: .file, shortcuts: [Shortcut("s", cmdShift)], triggers: ["save page", "download page"]),
             // Discussion #470 (not in Arc): the page in front as an app of its own, with a window and a Dock icon.
             KeyAction(id: "installApp", name: "Install Page as App…", section: .file, shortcuts: [],
@@ -236,10 +229,7 @@ extension KeyBindingRegistry {
                       triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"], symbol: "moon.stars.fill"),
             // Arc: View ▸ Collapse Pinned Tabs / Expand Pinned Tabs.
             KeyAction(id: "collapsePinned", name: "Collapse Pinned Tabs", section: .view, shortcuts: [], triggers: ["collapse pinned", "expand pinned"]),
-            // Not in Arc (#1202, Victor's call; Arc Search's Reader on the iPhone): the page's article alone, over the page.
-            // ⌥⌘R, R for Reader: free in Cra and in Arc; ⇧⌘R is Force Refresh, as in Arc.
-            KeyAction(id: "readerMode", name: "Show Reader", section: .view, shortcuts: [Shortcut("r", cmdOpt)],
-                      triggers: ["reader", "reader mode", "reading mode", "reader view", "article", "read"], symbol: "doc.plaintext"),
+            // Reader mode removed.
             KeyAction(id: "stop", name: "Stop Loading", section: .view, shortcuts: [Shortcut(".", cmd)], inCommandBar: false),
             KeyAction(id: "reload", name: "Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmd)], triggers: ["refresh", "reload"]),
             KeyAction(id: "hardReload", name: "Force Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmdShift)]),
@@ -385,8 +375,8 @@ extension KeyBindingRegistry {
             KeyAction(id: "releaseNotes", name: "Release Notes", section: .help, shortcuts: [],
                       triggers: ["release notes", "changelog", "whats new", "what's new", "cra updates"], symbol: "clock"),
             // Arc: Help ▸ Troubleshooting ▸ Reveal Arc Data, Copy Arc Info.
-            KeyAction(id: "revealData", name: "Reveal From Data", section: .help, shortcuts: [], triggers: ["data folder", "reveal data"]),
-            KeyAction(id: "copyAppInfo", name: "Copy From Info", section: .help, shortcuts: [], triggers: ["version", "copy info"]),
+            KeyAction(id: "revealData", name: "Reveal OhMyBrowser Data", section: .help, shortcuts: [], triggers: ["data folder", "reveal data"]),
+            KeyAction(id: "copyAppInfo", name: "Copy OhMyBrowser Info", section: .help, shortcuts: [], triggers: ["version", "copy info"]),
         ]
         // Arc: Switch to Split View 1–4 (⌃⇧1…4), the panes of the open split.
         for n in 1...4 {

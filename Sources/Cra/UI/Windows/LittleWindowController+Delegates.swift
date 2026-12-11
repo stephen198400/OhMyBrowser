@@ -12,7 +12,6 @@ extension LittleWindowController {
         // Before the page and its windows go: one of them may have the keyboard.
         handBackFocus()
         tooltipTimer?.invalidate(); hideTooltip()
-        closeCapture()
         closePopup()
         closeExtensions()
         commandBar.close()
@@ -30,7 +29,6 @@ extension LittleWindowController {
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
-        closeCapture()
         stopBarLook()
         endPeek()
         if browser == nil { app.removeLittleWindow(self) }
@@ -185,8 +183,8 @@ extension LittleWindowController {
                 if NSApp.keyWindow === self.commandPanel { return }
                 // A test copy runs behind other apps (CRA_TEST_BACKGROUND): it never has the focus to lose.
                 // Not from another app, though (⌘Tab away right after ⌘T, #1427): it keeps the keys, and the bar closes.
-                if HitchMonitor.background || CommandBarClosing.takesKeysBack(secondsOpen: Date().timeIntervalSince(self.commandBarOpenedAt),
-                                                                               byClick: false, craActive: NSApp.isActive) {
+                if CommandBarClosing.takesKeysBack(secondsOpen: Date().timeIntervalSince(self.commandBarOpenedAt),
+                                                   byClick: false, craActive: NSApp.isActive) {
                     self.commandPanel.makeKeyAndOrderFront(nil)
                     return
                 }

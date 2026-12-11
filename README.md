@@ -29,7 +29,7 @@
 Arc ends on 22 December 2026. OhMyBrowser keeps the parts of it worth keeping: spaces, pinned tabs
 that remember where they started, favorites, a command bar that searches everything,
 Today tabs that archive themselves, split view, Little Windows and Arc's keyboard
-shortcuts. Import your Arc sidebar in one go and carry on where you left off.
+shortcuts.
 
 The app is Swift (AppKit and SwiftUI) and the engine is Chromium, through the Chromium
 Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
@@ -60,31 +60,19 @@ Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
 | Split View | ✅ |
 | Picture in Picture | ✅ |
 | Developer Mode | ✅ |
-| Library | ✅ Media, Downloads, Easels, Spaces, Boosts and Archive; screenshots you take show up by themselves in the Library button's downloads list, ready to drag onto a page |
+| Library | ✅ Easels, Spaces, Boosts and Archive; downloads are in the card under the sidebar's downloads button |
 | Air Traffic Control | ✅ |
 | Live folders | Left out |
 | Profiles | ✅ |
 | Private windows | ✅ |
 | Arc's keyboard shortcuts | ✅ |
-| Import from Arc | Left out: only bookmarks come over |
+| Import from Arc | Left out |
 | Easels | ✅ |
 | Boosts | ✅ |
 | Peek | ✅ |
-| Netflix, Disney+, Spotify and other DRM streaming | ✅ In Safari's engine with Apple's FairPlay; Disney+ and Prime Video [confirmed playing signed in](docs/protected-media.md#confirmed-playing). Not only a fixed list: [any site whose Widevine fails](docs/protected-media.md#widevine-that-fails) moves to Safari's engine by itself, signed in |
+| Netflix, Disney+, Spotify and other DRM streaming | Left out: there is no Safari engine for FairPlay, so a service plays only if Chromium's Widevine does |
 | Notes | Left out: Arc itself no longer makes new Notes |
-| Ask on Page | On-device Apple Intelligence. Enable it in Settings ▸ Advanced ▸ Search, then press ⌘F on a page. |
-
-## Import
-
-OhMyBrowser ▸ Import Bookmarks… (also Settings ▸ Advanced) brings another browser's bookmarks onto
-the bookmarks bar: its bar onto the bar, the rest into Other Bookmarks.
-
-- **Chrome, Brave, Edge, Opera, Vivaldi, Chromium, Helium:** read from the browser's profiles.
-- **Safari:** the file Safari exports itself (File ▸ Export ▸ Bookmarks…, or the .zip from
-  File ▸ Export Browsing Data).
-
-Bookmarks that are already there are skipped. Nothing else comes over: no spaces, tabs,
-history, passwords, sign-ins or extensions.
+| Ask on Page | Left out |
 
 ## Keyboard
 

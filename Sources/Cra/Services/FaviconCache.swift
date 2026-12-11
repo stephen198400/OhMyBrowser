@@ -15,7 +15,9 @@ import Observation
 @Observable
 final class FaviconCache {
     private static let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.favicons", qos: .utility)
+    private static let maxCachedImages = 256
     @ObservationIgnored private(set) var images: [String: NSImage] = [:]
+    @ObservationIgnored private var imageAccessOrder: [String] = []
     @ObservationIgnored private var attemptedDiskLoad: Set<String> = []
     /// One change counter per key; what a read of that key depends on.
     @ObservationIgnored private var signals: [String: FaviconSignal] = [:]
@@ -74,12 +76,38 @@ extension FaviconCache {
 
     /// What is stored under exactly `key`, in memory or on disk.
     func storedImage(_ key: String) -> NSImage? {
-        if let img = images[key] { return img }
+        if let img = images[key] {
+            touchImageCache(key)
+            return img
+        }
         guard !attemptedDiskLoad.contains(key) else { return nil }
         attemptedDiskLoad.insert(key)
         guard let img = NSImage(contentsOf: AppPaths.favicons.appendingPathComponent(Self.fileName(key))) else { return nil }
         images[key] = img
+        touchImageCache(key)
+        evictImagesIfNeeded()
         return img
+    }
+
+    private func touchImageCache(_ key: String) {
+        if imageAccessOrder.last == key { return }
+        if imageAccessOrder.count > Self.maxCachedImages * 2 {
+            var seen: Set<String> = []
+            imageAccessOrder = imageAccessOrder.reversed().filter { seen.insert($0).inserted }.reversed()
+        }
+        imageAccessOrder.append(key)
+    }
+
+    private func evictImagesIfNeeded() {
+        guard images.count > Self.maxCachedImages else { return }
+        var seen: Set<String> = []
+        let deduped = imageAccessOrder.reversed().filter { seen.insert($0).inserted }
+        let keep = Set(deduped.prefix(Self.maxCachedImages))
+        imageAccessOrder = Array(deduped.prefix(Self.maxCachedImages).reversed())
+        for k in images.keys where !keep.contains(k) && !Self.isCustom(k) {
+            images.removeValue(forKey: k)
+            attemptedDiskLoad.remove(k)
+        }
     }
 
     func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.sectionKey(for: urlString)) }
@@ -181,6 +209,7 @@ extension FaviconCache {
     /// Forget in-memory state so files added on disk (imports) are picked up.
     func reset() {
         images = [:]
+        imageAccessOrder = []
         attemptedDiskLoad = []
         dominant = [:]
         selectionPalettes = [:]

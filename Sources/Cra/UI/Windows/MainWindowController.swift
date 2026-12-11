@@ -101,10 +101,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// shows (nil once another toast took its place), and the check when the next one is due.
     var slowResponses: [UUID: SlowResponseNotice] = [:]
     var slowResponseToastTab: UUID?
-    /// The page whose protected-video prompt this window last showed (its tab and page key), and
-    /// whether the toast still shows it (false once another toast took its place or it was answered).
-    private var protectedVideoPrompt: (tab: UUID, key: String)?
-    var protectedVideoPromptUp = false
     var slowResponseCheck: ScheduledWork?
     /// releaseHiddenFrames, HiddenFrameRelease.afterPageChange after the last page change.
     var frameReleaseAfterChange: ScheduledWork?
@@ -167,13 +163,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         window.minSize = NSSize(width: 640, height: 420)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.title = "From"
+        window.title = "OhMyBrowser"
         // The initializer can shift a saved global frame onto the current screen.
         // Apply it after construction so a window on another display stays there.
         // A test instance (CRA_TEST_SCREEN) keeps every window on its display.
-        if TestScreen.screen != nil {
-            if session.frame == nil { window.centerOnTestScreen() } else { window.setFrame(TestScreen.place(frame), display: false) }
-        } else if session.frame != nil, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
+        if session.frame != nil, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
             window.setFrame(frame, display: false)
         } else {
             window.center()
@@ -193,10 +187,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                           sidebar: SidebarView(store: store, ui: sidebarUI, actions: sidebarActions, favicons: app.favicons),
                           toolbar: PaneToolbarView(paneTabID: nil, store: store, ui: sidebarUI, actions: sidebarActions),
                           status: statusBubble,
-                          // In a conversation Ask on Page's field only asks: typing doesn't find.
                           find: FindBarView(overlay: overlay, onFind: { [weak self] q, fwd in
-                                                guard let self, self.askOnPage.findsWhileTyping else { return }
-                                                self.find(q, forward: fwd)
+                                                self?.find(q, forward: fwd)
                                             },
                                             onClose: { [weak self] in self?.hideFindBar() }))
         sidebarUI.observeSpaceSwipe { [weak self] in self?.updateSpaceSwipeBackdrop() }
@@ -233,7 +225,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         browsers.delegate = self
         overlay.onFindQueryChange = { [weak self] query in
             guard let self else { return }
-            if self.overlay.findVisible, self.askOnPage.findsWhileTyping { self.find(query, forward: true) }
+            if self.overlay.findVisible { self.find(query, forward: true) }
             else { self.browsers.prepareFind(query) }
         }
         browsers.windowID = session.id
@@ -511,14 +503,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// one whose close already fades it back doesn't snap that fade.
     var peekVeil = PeekVeil()
 
-    /// The pills of the tabs an agent works in here (AgentPill, Discussion #1123): its face, what it does there, Take
-    /// Over (⌘.), drawn over that tab's page only while the tab is on screen. Made at the agent's first step in a tab, and
-    /// gone when its time is up, Take Over or its ×.
-    var agentPills: [UUID: AgentPill] = [:]
-
-    /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
-    /// time it shows, so with its switch off nothing is added to the window.
-    var agentGlow: AgentGlow?
+    // Agent pills and glow removed.
 
     /// The background-tab toasts this window showed, for cra.log (scenario background-tab-toast).
     var backgroundTabToasts = 0
@@ -553,20 +538,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The focused page's screen rect the find panel was last placed on.
     var lastFindPage: NSRect?
-
-    /// Arc Max's Ask on Page: with the setting on, the find bar's panel shows this card instead (#393).
-    private(set) lazy var askOnPage: AskOnPageController = {
-        let service = AskOnPageService(browsers: browsers, settingsStore: store, enabled: { [weak self] in self?.store.settings.askOnPage == true },
-                                       clock: app.composition.clock)
-        let c = AskOnPageController(overlay: overlay, service: service)
-        c.onFind = { [weak self] q, forward in self?.find(q, forward: forward) }
-        c.onClose = { [weak self] in self?.hideFindBar() }
-        c.canAskFromFind = { [weak self] query, forward in
-            self?.browsers.canAskFind(query: query, enabled: true, forward: forward) ?? false
-        }
-        c.onResize = { [weak self] in self?.refitFindPanel() }
-        return c
-    }()
 
     /// The focused pane's ring while its page is in a window of its own (DevTools docked in it):
     /// that window covers the card, and the card's ring with it (GitHub #178).
@@ -645,7 +616,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func showUpdateToast(_ notice: UpdateNotice) {
         guard let window else { return }
         let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        protectedVideoPromptUp = false
         toast.show(notice.title, action: ShinyToast.Action(title: notice.button) { SoftwareUpdater.shared.act(on: notice) },
                    page: page, in: window, theme: focusedSpace.theme, onClose: {})
     }
@@ -700,43 +670,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// Navigate the focused tab (an empty split pane gets its first page here).
-
-    /// An MCP agent's pill at the bottom of the page (AgentPill): its face, what it does, Take Over (⌘.).
-    lazy var windowAgentPill: AgentPill = {
-        let pill = AgentPill()
-        pill.onGone = { [weak self] tookOver in
-            self?.agentGlow?.hide(why: tookOver ? "at once on Take Over" : "the pill went", tookOver: tookOver)
-        }
-        return pill
-    }()
-
-    /// The agents' steps in this window's tabs and the one the pill shows (MCPAgentPresence.PillTabs), and the tabs
-    /// in front at the pill's last look (followAgentPill); nil until an agent first acts here, so a window no agent
-    /// used never makes its pill.
-    var agentPillTabs = MCPAgentPresence.PillTabs<AgentPillWords>()
-
-    var agentPillShown: [UUID]?
-
-    /// An agent's call is about to change the tabs in front (MCPServer: tab_close, tab_show, tab_open with select): the
-    /// next refresh's change is the agent's own, not the user's, and the pill's new words wait for its hold.
-    var agentMovesTheFront = false
-
-    /// The order the agent tabs got their pills, for readouts.
-    var agentPillOrder: [UUID] = []
-
-    /// The tab the agent acted in last (a pill's `tab`): one pill per window, first in line for the glow
-    /// (agentGlowTarget()); a pill per page, a step there brightens the glow.
-    var agentGlowTab: UUID?
-
-    /// A pill per page: the agent tab whose page the glow is on now.
-    var agentGlowShownTab: UUID?
-
-    /// The agent's cursor over each tab it acts in (AgentCursor), made on its first move.
-    var agentCursors: [UUID: AgentCursor] = [:]
-
-    var captureOverlay: CaptureOverlay?
-
-    var captureRequest: (id: UUID, window: NSWindow)?
 
     /// ⌘E slid the hidden sidebar out and the Site Control Center opens from it once it is there (#995).
     var siteControlsComing = false
@@ -892,7 +825,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, self.selectedTabID != id else { return }
             self.store.selectTab(id, window: windowID)
         }
-        sidebarActions.toggleReader = { [weak self] id in self?.toggleReader(id) }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
@@ -1024,129 +956,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         commandBar.onNoticeLearnMore = { [weak self] in self?.openTab(Self.privacyPage) }
     }
 
-    // MARK: Protected videos on mixed sites (docs/protected-media.md)
-
-    func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) { syncProtectedVideoPrompt() }
-
     /// Chromium's extension install prompt for a page of this window (#998): Cra's sheet over it.
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? {
         guard let window else { return nil }
         return app.askExtensionInstall(prompt, icon: icon, over: window, acceptDelay: acceptDelay, answer: answer)
-    }
-
-    /// A Chromium page of a mixed site (YouTube) asked for Widevine: while that page is in front
-    /// the toast offers Safari's engine, Once or Always, and its ✕ leaves the page in Chromium.
-    /// It goes with the page (another tab in front, another video) and comes back with it until
-    /// it is answered. Another toast may take its place; the Site Control Center's row still offers it.
-    func syncProtectedVideoPrompt() {
-        let sites = PageEngines.sites
-        var wanted: (tab: UUID, key: String)?, prompt: ProtectedVideoPrompt?
-        if let id = browsers.visibleTabID, let browser = browsers.runtime(for: id)?.browser, PageEngines.engine(of: browser) == .chromium,
-           let key = sites.pageKey(for: browser.currentURL),
-           let p = PageEngines.videoPages.prompt(tab: id, url: browser.currentURL, incognito: browser.isIncognito, sites: sites) {
-            wanted = (id, key)
-            prompt = p
-        }
-        guard wanted?.tab != protectedVideoPrompt?.tab || wanted?.key != protectedVideoPrompt?.key else { return }
-        if protectedVideoPromptUp {
-            protectedVideoPromptUp = false
-            toast.dismiss()
-        }
-        protectedVideoPrompt = wanted
-        guard let wanted, let prompt, let window, window.isVisible else { return protectedVideoPrompt = nil }
-        let answer = { [weak self] (choice: ProtectedVideoPrompt.Choice?) in
-            ShinyToast.Action(title: choice?.rawValue ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
-        }
-        slowResponseToastTab = nil
-        toast.show(ProtectedVideoPrompt.text, action: prompt.choices.first.map(answer),
-                   second: prompt.choices.count > 1 ? answer(prompt.choices[1]) : nil,
-                   page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window, theme: focusedSpace.theme,
-                   onClose: { [weak self] in self?.answerProtectedVideo(wanted.tab, nil) })
-        protectedVideoPromptUp = true
-        CraLog.note("protected video prompt shown: \(toast.debugButtons)")
-    }
-
-    /// Once: this page moves. Always: the site's protected videos move from now on, this one
-    /// first. nil is the ✕: this page stays in Chromium and isn't asked about again.
-    private func answerProtectedVideo(_ id: UUID, _ choice: ProtectedVideoPrompt.Choice?) {
-        protectedVideoPromptUp = false
-        guard let browser = browsers.runtime(for: id)?.browser else { return }
-        let url = browser.currentURL
-        CraLog.note("protected video prompt answered: \(choice?.rawValue ?? "✕")")
-        switch choice {
-        case nil:
-            PageEngines.videoPages.declining(tab: id, url: url, sites: PageEngines.sites)
-        case .once?:
-            browsers.switchToSafariEngine(id, how: .once)
-        case .always?:
-            if let site = PageEngines.sites.mixedSite(for: url) { PageEngines.switchProtectedVideos(true, on: site) }
-            browsers.switchToSafariEngine(id, how: .always)
-        }
-    }
-
-    /// The Safari's Engine row of the focused page as the Site Control Center shows it: any web page
-    /// has one (#1203).
-    func safariEngineRow() -> SafariEngineRow? {
-        guard let id = browsers.visibleTabID, let browser = browsers.runtime(for: id)?.browser, !(browser is NativePage) else { return nil }
-        return PageEngines.videoPages.row(tab: id, url: browser.currentURL, engine: PageEngines.engine(of: browser),
-                                          sites: PageEngines.sites, choices: PageEngines.choices)
-    }
-
-    /// The command bar's "Open in Safari's Engine" / "Open in Chromium" for the focused page, nil
-    /// where it has nothing to do (#1203).
-    var safariEngineCommandTitle: String? {
-        guard let browser = currentBrowser else { return nil }
-        return SafariEngineCommand.title(row: safariEngineRow(), engine: PageEngines.engine(of: browser))
-    }
-
-    /// The command: the Site Control Center's switch pressed for the focused page.
-    func runSafariEngineCommand() {
-        guard safariEngineCommandTitle != nil, let row = safariEngineRow(), let url = currentBrowser?.currentURL else { return }
-        CraLog.note("safari engine command: \(row.state)")
-        pressSafariEngine(row, for: url)
-    }
-
-    /// The row's click. On and Off are the whole site's, as before; the others are a mixed site's.
-    func pressSafariEngine(_ row: SafariEngineRow, for url: String) {
-        guard let id = browsers.visibleTabID, let browser = browsers.runtime(for: id)?.browser else { return }
-        let sites = PageEngines.sites
-        switch row {
-        case .on: chooseSafariEngine(false, for: url)
-        case .off: chooseSafariEngine(true, for: url)
-        case .protectedVideos:
-            // The switched page's site (the page may be signing in elsewhere), else the address's.
-            let site = PageEngines.videoPages.switched[id].flatMap { page in sites.mixedSites.first { $0.host == page.site } }
-                ?? sites.mixedSite(for: browser.currentURL)
-            if let site { PageEngines.switchProtectedVideos(false, on: site) }
-            browsers.returnToChromium(id)
-        case .thisVideo:
-            browsers.returnToChromium(id)
-        case .videosOff:
-            // An incognito page moves without the site being written down.
-            let how = ProtectedVideoPages.rowSwitch(incognito: browser.isIncognito)
-            if how == .always, let site = sites.mixedSite(for: browser.currentURL) { PageEngines.switchProtectedVideos(true, on: site) }
-            browsers.switchToSafariEngine(id, how: how)
-        }
-    }
-
-    /// Scenario hook: `cra://debug?protectedVideo=state&step=<label>` logs "protected video state
-    /// <label>: prompt Once|Always|✕, engine chromium, row Off, always 127.0.0.1"; `=Once`,
-    /// `=Always` and `=close` press the prompt's buttons as a click would, and `=row` presses the
-    /// row as the Site Control Center does.
-    func debugProtectedVideo(_ step: String, label: String) {
-        if step == "row" {
-            guard let row = safariEngineRow() else { return CraLog.note("protected video row: none") }
-            CraLog.note("protected video row pressed: \(row.state)")
-            return pressSafariEngine(row, for: currentBrowser?.currentURL ?? "")
-        }
-        if step != "state" {
-            let pressed = protectedVideoPromptUp && toast.debugPress(step == "close" ? "✕" : step)
-            return CraLog.note("protected video \(step): pressed \(pressed)")
-        }
-        let engine = currentBrowser.map { PageEngines.engine(of: $0) == .webKit ? "webkit" : "chromium" } ?? "none"
-        CraLog.note("protected video state \(label): prompt \(protectedVideoPromptUp && toast.isShown ? toast.debugButtons : "none"), engine \(engine), "
-            + "row \(safariEngineRow()?.state ?? "none"), always \(PageEngines.choices.protectedVideos.joined(separator: ","))")
     }
 
     // MARK: Split view
@@ -1291,11 +1105,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         syncSidebarUI()
         let colors = browsers.runtimes.compactMapValues { $0.backgroundColor.isEmpty ? nil : $0.backgroundColor }
         if colors != shell.pageColors { shell.pageColors = colors }
-        syncReaders()
         let bars = toolbarColors(panes: shell.paneIDs)
         if bars != shell.toolbarColors { shell.toolbarColors = bars }
-        if overlay.findVisible, tabID == browsers.visibleTabID { syncAskOnPage() }
-        if tabID == browsers.visibleTabID { window?.title = store.item(tabID)?.displayTitle ?? "From" }
+        if tabID == browsers.visibleTabID { window?.title = store.item(tabID)?.displayTitle ?? "OhMyBrowser" }
         sidePanel.pageBeside(currentBrowser?.currentURL)
     }
 
@@ -1316,7 +1128,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.layoutContentChildren()
     }
 
-    func browserManager(findState state: AskOnPage.FindState) {
+    func browserManager(findState state: PageFind.State) {
         if debugFindResults { logFindState() }
         guard overlay.findVisible else { return }
         overlay.findMatchCount = state.count
@@ -1507,40 +1319,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // MARK: Find
 
-    /// Privileged scenario seam: exercise the production query/native-command paths without
-    /// global keyboard input. Result diagnostics contain identity/counts only, never query text.
-    func debugFind(query: String?, step: String?, quote: Bool) {
-        debugFindResults = true
-        if let query {
-            if quote { browsers.find(query, forward: true, purpose: .quote) }
-            else {
-                let restoring = overlay.findVisible && overlay.findQuery == query && browsers.findState.request?.purpose == .quote
-                overlay.findQuery = query
-                showFindBar()
-                if restoring { find(query, forward: true) }
-            }
-        }
-        switch step {
-        case "show": showFindBar()
-        case "close": hideFindBar()
-        case "next": findNext(forward: true)
-        case "previous": findNext(forward: false)
-        default: break
-        }
-        logFindState()
-    }
-
     private func logFindState() {
         let state = browsers.findState
         CraLog.note("find generation=\(state.request?.id.uuidString ?? "none") identifier=\(state.identifier.map(String.init) ?? "none") "
-                    + "count=\(state.count.map(String.init) ?? "pending") ordinal=\(state.activeMatch) final=\(state.finalUpdate) "
-                    + "purpose=\(state.request?.purpose == .quote ? "quote" : "ordinary")")
+                    + "count=\(state.count.map(String.init) ?? "pending") ordinal=\(state.activeMatch) final=\(state.finalUpdate)")
     }
 
     func showFindBar(focus: Bool = true) {
         let opening = !overlay.findVisible
         if opening { browsers.stopFinding(false) }
-        syncAskOnPage()
         overlay.findVisible = true
         findTabID = selectedTabID
         findParked = false
@@ -1560,7 +1347,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         findParked = false
         overlay.findVisible = false
         overlay.findMatchCount = nil
-        askOnPage.reset()
         shell.findVisible = false
         browsers.stopFinding(true)
         shell.layoutContentChildren()
@@ -1622,8 +1408,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The bar, searching the page's selection.
     private func showFindBar(searching text: String) {
-        // Typing does not search in a conversation; this explicit Find command still must.
-        let needsSearch = overlay.findVisible && (overlay.findQuery == text || !askOnPage.findsWhileTyping)
+        let needsSearch = overlay.findVisible && overlay.findQuery == text
         overlay.findQuery = text
         showFindBar()
         if needsSearch { find(text, forward: true) }
@@ -1659,26 +1444,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// typing), so the bar shows "1/3" rather than "0/3".
     func find(_ q: String, forward: Bool) {
         browsers.find(q, forward: forward)
-    }
-
-    /// Ask on Page or the plain find bar, by the setting and the model; the card follows the page in
-    /// front and the space's colour.
-    func syncAskOnPage() {
-        let enabled = AskOnPagePolicy.offered(in: .browser, setting: store.settings.askOnPage,
-                                              modelAvailable: AskOnPageLocalModel.isAvailable)
-        let state = askOnPage.state
-        if state.enabled != enabled {
-            state.enabled = enabled
-            if !enabled { askOnPage.reset() }
-        }
-        shell.findHost.isHidden = enabled
-        askOnPage.view.isHidden = !enabled
-        let theme = focusedSpace.theme.shown
-        // Not theme.isDark: the card follows macOS, so it makes a question for each appearance (#408).
-        askOnPage.setTone(themeHex: theme.accent ?? theme.colors.first ?? "#DDDDDD")
-        if enabled { browsers.refreshAskOnPageDocument() }
-        askOnPage.pageChanged(canAsk: browsers.askOnPageContext() != nil)
-        refitFindPanel()
     }
 
     /// The find panel takes the card's size, its top trailing corner where it was.

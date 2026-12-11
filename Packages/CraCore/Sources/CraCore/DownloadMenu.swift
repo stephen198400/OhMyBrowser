@@ -55,7 +55,7 @@ public enum DownloadMenu {
         case .pause: return "Pause Download"
         case .resume: return "Resume Download"
         case .cancel: return "Cancel Download"
-        case .hide: return "Hide from From"
+        case .hide: return "Hide from OhMyBrowser"
         case .moveToTrash: return "Move to Trash"
         }
     }

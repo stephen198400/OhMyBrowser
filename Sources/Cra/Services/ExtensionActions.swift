@@ -57,7 +57,6 @@ final class ExtensionActions {
     func run(_ extensionID: String, on browser: CraBrowser, anchor: NSPoint, inDefaultProfile: Bool) async -> Bool {
         guard isAvailable else { return false }
         var triggered = false
-        HitchMonitor.mark("extension request \(extensionID)")
         do {
             // Turned off in chrome://extensions moments ago: Chromium writes that to the
             // profile's prefs ~10 s later, and triggerAction on it crashes Chromium (#41).
@@ -72,9 +71,7 @@ final class ExtensionActions {
             placingOwnPopup = true
             ownPopupTarget = nil
             triggered = true
-            HitchMonitor.mark("extension trigger \(extensionID)")
             _ = try await call("Extensions.triggerAction", ["id": extensionID, "targetId": tab])
-            HitchMonitor.mark("extension trigger-replied \(extensionID)")
             placePopup(appearingAfter: before, anchor: anchor, sourceHost: browser.hostWindow)
             return true
         } catch {
@@ -139,12 +136,11 @@ final class ExtensionActions {
             // bubble waits a moment for it rather than showing a stub that then grows.
             let unsized = popup.frame.width <= 25 + 2 * ExtensionPopupWindow.bubbleInset
             if !unsized || popup.alphaValue > 0 || Date().timeIntervalSince(since) > 0.25 {
-                HitchMonitor.mark("extension present window=\(popup.windowNumber) frame=\(NSStringFromRect(popup.frame)) parent=\(popup.parent?.windowNumber ?? -1)")
                 // For scenarios: a popup Chrome made but never showed (its hidden window off screen) never gets here.
                 CraLog.note("extension popup shown")
                 placingOwnPopup = false
                 if let page = target ?? ownPopupTarget { popupPageTargets.remove(page) }
-                Perf.time(.extensionPopup) { ExtensionPopupWindow.present(popup, anchor: anchor) }
+                ExtensionPopupWindow.present(popup, anchor: anchor)
                 revealHiddenBubbles()
                 return
             }
@@ -153,7 +149,6 @@ final class ExtensionActions {
         let page = target ?? (sourceHost != nil ? ownPopupTarget : nil)
         let elapsed = Date().timeIntervalSince(startedAt)
         guard ExtensionPopupPlacement.keepsLooking(elapsed: elapsed, pageLoading: page.map(popupPageTargets.contains) ?? false) else {
-            HitchMonitor.mark("extension placement-expired source=\(sourceHost?.windowNumber ?? -1)")
             // For scenarios and bug reports: a popup whose page was there but never showed in time stays unframed.
             if page != nil { CraLog.note(String(format: "extension popup not shown after %.0f s", elapsed)) }
             placingOwnPopup = false

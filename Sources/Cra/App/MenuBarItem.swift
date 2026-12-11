@@ -13,8 +13,8 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
         item.button?.image = Self.icon
-        item.button?.setAccessibilityLabel("From")
-        item.button?.toolTip = "From"
+        item.button?.setAccessibilityLabel("OhMyBrowser")
+        item.button?.toolTip = "OhMyBrowser"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -29,7 +29,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 
     /// This fork's mark is a globe, like its app icon. 16 pt, like the system's own items.
     static let icon: NSImage = {
-        let image = NSImage(systemSymbolName: "globe", accessibilityDescription: "From")?
+        let image = NSImage(systemSymbolName: "globe", accessibilityDescription: "OhMyBrowser")?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .medium)) ?? NSImage()
         image.isTemplate = true
         return image

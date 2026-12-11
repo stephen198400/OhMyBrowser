@@ -41,7 +41,7 @@ struct PrivacyPane: View {
                 SettingsCardDivider()
                 // Not in Arc: Cra's Chromium (fingerprinting-protection.patch).
                 SettingsToggleRow("Fingerprinting protection",
-                                  detail: "Sites that tell browsers apart by reading back drawings, 3D graphics or sound get faint noise in what they read, different for each site and each time From opens. Sites also see 8 processor cores.",
+                                  detail: "Sites that tell browsers apart by reading back drawings, 3D graphics or sound get faint noise in what they read, different for each site and each time OhMyBrowser opens. Sites also see 8 processor cores.",
                                   isOn: $store.settings.fingerprintingProtection)
                 SettingsCardDivider()
                 SettingsPlainRow("Block lists",
@@ -53,7 +53,7 @@ struct PrivacyPane: View {
             SettingsHeader("Connection security").padding(.top, 20)
             SettingsFeatureCard {
                 SettingsToggleRow("Always use secure connections",
-                                  detail: "Pages load over HTTPS. Before opening a site that doesn’t support it, From warns you first.",
+                                  detail: "Pages load over HTTPS. Before opening a site that doesn’t support it, OhMyBrowser warns you first.",
                                   isOn: $store.settings.httpsOnly)
                 SettingsCardDivider()
                 SecureDNSRows(error: $dnsError, footnote: dnsFootnote)
@@ -336,7 +336,7 @@ private struct SecureDNSRows: View {
                 return
             }
             editingCustom = false
-            if let prefs = SecureDNSPrefs(new), !dns.apply(prefs) { error = "From couldn’t change secure DNS." }
+            if let prefs = SecureDNSPrefs(new), !dns.apply(prefs) { error = "OhMyBrowser couldn’t change secure DNS." }
         })
     }
 
@@ -350,7 +350,7 @@ private struct SecureDNSRows: View {
             editingCustom = false
             customText = prefs.templates
         } else {
-            error = "From couldn’t change secure DNS."
+            error = "OhMyBrowser couldn’t change secure DNS."
         }
     }
 }

@@ -6,31 +6,17 @@ if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { Chrom
 // or anything else opens a file, and let go just before Chromium starts (#752).
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
-    MCPConnection.bridge(path: CommandLine.arguments[2])
-}
-// The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
-if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
-    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)), path: AppPaths.file("mcp.sock").path)
-}
-
 MainActor.assumeIsolated {
-    // Start-up phases count from here, before AppDelegate decodes the data folder's files.
-    Perf.launch()
     // Order matters: the CefAppProtocol NSApplication must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
     let app = CraApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
-    Perf.phase("storeLoaded")
 
     // The newest copy of Cra runs: an older install opens a newer one, and an older
     // Cra holding the profile quits rather than receiving this launch (NewestCopy).
     NewestCopy.openNewerInstalledCopy()
     NewestCopy.replaceOlderRunningCopy()
-
-    // The icon picked in Settings, before the Dock first shows the running app.
-    AppIconManager.shared.applyAtLaunch()
 
     // Profile work below runs while no Chromium has the profile open: before initializing,
     // and only when no other Cra runs. The run loop has not started, so the list can still
@@ -49,15 +35,9 @@ MainActor.assumeIsolated {
     // staged imports included, so everything below writes with the key Chromium reads.
     SafeStorage.prepare(profileIsFree: profileIsFree && noOtherCra)
     if profileIsFree {
-        // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
-        ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
         ProfileCleanup.run()
-        // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
-        ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
     }
 
-    // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).
-    NativeMessagingHosts.setProfileAccess(MCPServer.shared.profileAccess)
     NativeMessagingHosts.link(into: AppPaths.chromiumCache)
 
     let extensions = ExtensionStore.loadList(profileIsFree: profileIsFree)
@@ -103,7 +83,7 @@ MainActor.assumeIsolated {
                 .activate()
             exit(0)
         }
-        let alert = AppDialog(title: "From could not start Chromium",
+        let alert = AppDialog(title: "OhMyBrowser could not start Chromium",
                               message: "Chromium failed to initialize. See \(AppPaths.log.path).")
         alert.runModal()
         exit(1)
@@ -124,24 +104,12 @@ MainActor.assumeIsolated {
         }
         ChromiumFilterLists.finishStartupProfileInstall()
         ChromiumBluetoothCache.install()
-        ChromiumDockTile.install()
         ChromiumHistorySwipe.install()
         ChromiumQuitCancel.install { delegate.quitWasCancelled() }
-
-        // Only now: the "another Cra is running" and failed-start exits above leave no session marker.
-        Perf.phase("chromiumStarted")
-        let info = Bundle.main.infoDictionary
-        PerfRecorder.configure(owner: profileIsFree,
-                               recording: PerfSessionRules.recording(setting: delegate.store.settings.perfRecording,
-                                                                     environment: ProcessInfo.processInfo.environment),
-                               config: .init(folder: AppPaths.file("Perf"), chromiumFolder: AppPaths.chromiumCache),
-                               craVersion: "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "?"))",
-                               chromiumVersion: CraCEFRuntime.chromiumVersion(), onboarding: false)
 
         // Belt and braces: Chromium's run loop drives NSApplication and should call
         // applicationDidFinishLaunching, but bootstrapping is idempotent either way.
         DispatchQueue.main.async { delegate.bootstrapIfNeeded() }
-        HitchMonitor.startIfRequested()
     }
     // Chromium features for this macOS (ChromiumStartFeatures): no occlusion checker on 27 (#848), macOS's share
     // picker from 15 (#1194).
@@ -158,7 +126,6 @@ MainActor.assumeIsolated {
     CraCEFRuntime.setEnabledFeatures(ChromiumStartFeatures.atStart(macOSMajor: macOS))
     CraCEFRuntime.runMessageLoop()
     if !ready { didNotStart() }
-    PerfRecorder.quit()
     // A log that ends without this line ended in a crash or a forced quit.
     CraLog.note("Cra quits")
     CraLog.flush()

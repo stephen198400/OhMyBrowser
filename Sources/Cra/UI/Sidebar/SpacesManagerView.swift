@@ -331,14 +331,6 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     var debugLook: String { "field=\(renameField == nil ? 0 : 1) dash=\(iconBox.debugDashShown ? 1 : 0)" }
 }
 
-extension SpacesManagerView {
-    /// `cra://debug?spacesCard=`: Library ▸ Spaces' first card, which takes a click on its name or icon box (`part`),
-    /// the pointer on its icon box, or tells what shows.
-    static func debugFirstCard(in window: NSWindow?) -> (point: (String) -> NSPoint?, hoverIcon: () -> Void, look: () -> String)? {
-        guard let card = ViewSnapshot.find("SpaceManagerCard", in: window) as? SpaceManagerCard else { return nil }
-        return ({ card.debugPoint($0) }, { card.debugHoverIcon() }, { card.debugLook })
-    }
-}
 
 /// A Spaces card's icon box: Arc 1.176 draws a dashed square around it while the pointer is on it, with the tip
 /// "Edit Space icon" (Toni's capture, 30 Nov 2026). The card takes the click (SpaceCardClick); Change Space Icon…

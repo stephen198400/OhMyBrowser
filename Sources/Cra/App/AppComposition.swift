@@ -24,8 +24,8 @@ final class AppComposition {
     /// the windows' browser managers, which the composition does not own.
     static let autoArchiveInterval: TimeInterval = 1800
     static let tabSleepInterval = TabSleepPolicy.passInterval
-    /// Arc's timeToFreezeTab: a page out of sight 30 minutes is voted to freeze.
-    static let tabFreezeAfter: TimeInterval = 30 * 60
+    /// Freeze idle pages after 5 minutes out of sight (keeps recent 5 tabs active).
+    static let tabFreezeAfter: TimeInterval = 5 * 60
 
     /// `autoArchived`: how many tabs each archive pass sent to the Archive, the launch's pass first.
     func startPeriodicWork(autoArchived: @escaping @MainActor (Int) -> Void = { _ in }, sleepTabs: @escaping @MainActor () -> Void) {

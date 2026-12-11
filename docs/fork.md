@@ -58,8 +58,7 @@ Toolbar, bars and sidebar (`b1c18476`):
   address reads "host / title"; editing drops suggestions under the field; a star (⌘D)
   bookmarks the page. Pin/Unpin moves to ⇧⌘D. The sidebar address field and the toolbar
   switch are gone.
-- Bookmarks bar under the toolbar, with folders, Chrome-style drag and drop, and bookmark
-  import from Chromium browsers and Safari (CraCore `BookmarkImport`, action id `importData`).
+- Bookmarks bar under the toolbar, with folders and Chrome-style drag and drop.
 - Toolbar and bookmarks bar take the page's colour (theme-color, else the band across the
   page's top edge).
 - Favorites grid at Dia's spacing (43 pt tiles, 6 pt apart); space header row hidden; Settings
@@ -98,7 +97,7 @@ item is a globe.
 
 Committed (`50d3833c` unless noted):
 - Importing from Arc, Dia, Zen and Chromium profiles (spaces, passwords, cookies,
-  extensions), onboarding, launch-time cookie repair. Only bookmark import stays.
+  extensions), onboarding, launch-time cookie repair. Bookmark import stayed until the second pass.
 - Live folders, plugins and the `CraPluginHost` process; live calendar; Join Meeting.
 - Apple Intelligence Max features: 5-Second Previews, Tidy Tabs, Tidy Titles, Tidy Downloads;
   favorite preview cards (Gmail, Calendar). `TidyTitleRules` stays.
@@ -108,16 +107,17 @@ Committed (`50d3833c` unless noted):
 - Alternate app icons and the icon picker (`280bb07d`).
 - Library ▸ Downloads (`d7f8b57d`).
 
-In the working tree, **not committed yet** (as of 11 Dec 2026; move these up once committed):
+Removed in the second pass (11 Dec 2026):
 - MCP and local agents (`MCP*`, agent pills, agent marks, `cra` command line).
 - Performance recording, Settings ▸ Performance, Help ▸ Export Diagnostics, hang monitor.
-- Ask on Page (it was kept in `1cd00bb8`, now removed).
+- Ask on Page (kept in `1cd00bb8`, removed here).
 - Safari's engine (WebKit tabs), protected-media handoff (Netflix, Disney+ etc.), per-site
   engine switch.
 - Reader, Capture and the screenshot editor, Portrait capture, screenshot feed, Library ▸ Media
-  file scan and preview.
+  (the Library opens on Easels).
 - Handoff, AppleScript (`Cra.sdef`), iPhone pinned-tab sync (`PhonePins`), ChatGPT in the
-  command bar, Arc theme import.
+  command bar, Arc theme import, bookmark import (`BookmarkImport`). The `importData` action
+  (OhMyBrowser ▸ Import Bookmarks…, Settings ▸ Advanced ▸ Import…) is still listed but does nothing.
 - Dock tile plug-in, Ionicons glyphs.
 - The CEF engine build path (`CRA_ENGINE=cef`, `CraCEF.mm`, `CraHelper`): Chrome's framework
   is the only engine.
@@ -129,10 +129,21 @@ In the working tree, **not committed yet** (as of 11 Dec 2026; move these up onc
   (`ModelFixtureTests.liveFoldersLoadAsPlainFolders`); live-folder keys and
   `hasSeenImportPrompt` are no longer written. Removed settings fields are ignored.
 - `performanceRecording` loads as off when missing (#91 changed on purpose).
+- Tab sleep defaults: after 30 minutes instead of 4 hours, on memory pressure on, the 5 most
+  recent tabs kept instead of 10 (#136, #153, #237 changed on purpose). The recorded settings
+  fixtures carry the new defaults.
 - Promises changed on purpose: #12 (favorites tile widths), #50, #88, #185, #287, #305
   (toolbar and sidebar header), #91, #339, #274, #88/#139; scenarios use `from://`.
 - Promises dropped with removed features: #30, #131, #215, #245, #252, #258, #303, #344,
-  `crash-mcp-bridge-sandboxed-launch`.
+  `crash-mcp-bridge-sandboxed-launch`; in the second pass the tests (or the parts of
+  an issue's tests) tied to removed features for #30, #66, #80, #91, #135, #155, #171, #300, #392,
+  #393, #408, #417, #428, #451, #459, #490, #584, #585, #588, #596, #643, #677, #724, #739, #745,
+  #796, #822, #828, #829, #835, #851, #865, #884, #920, #976, #1097, #1158, #1180, #1202, #1203,
+  #1293, #1295, #1330, #1361, #1362, #1393, #1399, #1424, #1447, and crash-perf-counter-overflow,
+  crash-watchdog-cpu-clock-back, crash-webkit-tab-closed-entering-fullscreen. Changed with removed menus and pages: #279 (File menu without capture), #942
+  (incognito Library is Easels only), #1172.
+- Scenarios and harness tests for removed features (`agent-*`, `mcp-*`, MCP test scripts) are
+  still in `Tests/` and fail; delete them when next touching tests.
 
 ## Merging upstream: what to do with each kind of change
 

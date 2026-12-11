@@ -118,7 +118,7 @@ extension MainWindowController {
         // them a switch between loaded tabs drew one frame with Back greyed out, on a white bar when
         // the tab had no saved colour (incognito, or any tab before 0.1.26) (#84).
         syncNavStates(panes)
-        syncReaders()
+        // syncReaders removed.
         shell.splitGrid = store.settings.splitGrid
         shell.setPanes(panes, factors: factors, orientation: split?.split?.orientation ?? .horizontal, grid: split?.split?.grid,
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
@@ -149,18 +149,12 @@ extension MainWindowController {
             browsers.spaceChanged(to: focusedSpaceID)
         }
         pagesShownForSpace = focusedSpaceID
-        if overlay.findVisible { syncAskOnPage() } else { askOnPage.service.refresh() }
+        // AskOnPage removed.
         // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
-        // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
-        followAgentPill()
         shell.layoutContentChildren()
         floatingSidebar?.finishMaterialHandoff(to: space.id)
-        // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.
-        followAgentPills()
-        // The glow on the page an agent controls: only while a tab an agent works in is in front, in or out at once.
-        if agentPillShown != nil || !agentPills.isEmpty || agentGlow != nil { updateAgentGlow(step: false) }
         // After browsers.show: the bar finds on the page now in front. Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
         syncPeeks(onScreen: panes)
@@ -500,36 +494,6 @@ extension MainWindowController {
         return copied
     }
 
-    /// `cra://debug?pickedCopy=<clicks>`: clicks rows of the focused space's list as the pointer
-    /// would, "c2" ⌘-clicking the second listed tab and "s3" ⇧-clicking the third (an empty list
-    /// picks nothing), then presses ⇧⌘C as a key event, so the menu's key equivalent runs as
-    /// typed, and logs what reached the clipboard (#322). The clipboard gets its old contents back.
-    func testPickedCopy(clicks: String, label: String) {
-        let listed = store.listedTabIDs(in: focusedSpaceID)
-        sidebarUI.clearPicks()
-        for click in clicks.split(separator: ",") {
-            guard let n = Int(click.dropFirst()), listed.indices.contains(n - 1) else { CraLog.note("picked copy \(label): no row \(click)"); return }
-            sidebarUI.pick(listed[n - 1], range: click.first == "s", in: store)
-        }
-        guard let window else { return }
-        let pb = NSPasteboard.general
-        let saved = pb.pasteboardItems?.map { item in
-            item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { $0[$1] = item.data(forType: $1) }
-        } ?? []
-        let before = pb.changeCount
-        TestGesture.key("C", keyCode: 8, modifiers: [.command, .shift], in: window)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            let copied = pb.changeCount != before ? pb.string(forType: .string) ?? "" : "-"
-            CraLog.note("picked copy \(label): \(copied.replacingOccurrences(of: "\n", with: "⏎")) picks=\(self?.sidebarUI.multiSelection.count ?? 0)")
-            guard pb.changeCount != before else { return }
-            pb.clearContents()
-            pb.writeObjects(saved.map { types in
-                let item = NSPasteboardItem()
-                for (type, data) in types { item.setData(data, forType: type) }
-                return item
-            })
-        }
-    }
 
     /// The tab's page belongs to another window that has it open: the window in use takes it,
     /// others keep it where it is. Windows restored at launch (none has the page yet, and
@@ -610,7 +574,6 @@ extension MainWindowController {
         guard let window, let browser = browsers.runtime(for: id)?.browser else { return }
         let url = browser.navigatingURL ?? store.item(id)?.tab?.url ?? ""
         let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        protectedVideoPromptUp = false
         toast.show(SlowResponseNotice.message(for: url),
                    action: ShinyToast.Action(title: "Stop Loading") { [weak self] in
                        CraLog.note("page \(self?.slowResponseLogHost(id) ?? "") stopped from the notice")
@@ -638,15 +601,10 @@ extension MainWindowController {
         for id in ids {
             guard let rt = browsers.runtime(for: id) else { continue }
             nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.showsPageLoading,
-                                  themeColor: rt.themeColor, protectedMedia: PageEngines.protectedMediaService(of: rt.browser),
+                                  themeColor: rt.themeColor, protectedMedia: nil,
                                   translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count,
-                                  reader: rt.reader != nil ? .open : ReaderArticle.offersReader(score: rt.readerScore) ? .offered : .none)
+                                  reader: .none)
         }
         if nav != sidebarUI.navStates { sidebarUI.navStates = nav }
-        // A page switched for one video was just answered for: no "plays with Safari's engine" toast on top.
-        if let id = browsers.visibleTabID, let service = nav[id]?.protectedMedia, PageEngines.videoPages.switched[id] == nil {
-            tellAboutProtectedMedia(service)
-        }
-        syncProtectedVideoPrompt()
     }
 }

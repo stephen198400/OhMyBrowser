@@ -1,19 +1,19 @@
 #!/bin/bash
-# Packages build/From.app into build/dist/: a zip, a DMG with the drag-to-install
+# Packages build/OhMyBrowser.app into build/dist/: a zip, a DMG with the drag-to-install
 # window (resources/dmg), and SHA-256 checksums. Signs the DMG when CRA_SIGN_IDENTITY is set.
-#   scripts/package.sh [path/to/From.app]
-# An Apple silicon app becomes From.zip and From.dmg, an Intel one From-Intel.zip and
-# From-Intel.dmg. Each run replaces only its own files, so both can sit in build/dist.
+#   scripts/package.sh [path/to/OhMyBrowser.app]
+# An Apple silicon app becomes OhMyBrowser.zip and OhMyBrowser.dmg, an Intel one OhMyBrowser-Intel.zip and
+# OhMyBrowser-Intel.dmg. Each run replaces only its own files, so both can sit in build/dist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP="${1:-build/From.app}"
+APP="${1:-build/OhMyBrowser.app}"
 [ -d "$APP" ] || { echo "No app at $APP. Run scripts/build.sh first." >&2; exit 1; }
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 IDENTITY="${CRA_SIGN_IDENTITY:--}"
 DIST="build/dist"
 SUFFIX="$(scripts/asset-suffix.sh "$APP")"
-ZIP="$DIST/From$SUFFIX.zip"
-DMG="$DIST/From$SUFFIX.dmg"
+ZIP="$DIST/OhMyBrowser$SUFFIX.zip"
+DMG="$DIST/OhMyBrowser$SUFFIX.dmg"
 mkdir -p "$DIST"
 rm -f "$ZIP" "$DMG"
 
@@ -28,11 +28,11 @@ if [ ! -x "$VENV/bin/dmgbuild" ]; then
   python3 -m venv "$VENV"
   "$VENV/bin/pip" install --quiet --disable-pip-version-check dmgbuild==1.6.7
 fi
-"$VENV/bin/dmgbuild" -s resources/dmg/settings.py -D app="$APP" "From" "$DMG"
+"$VENV/bin/dmgbuild" -s resources/dmg/settings.py -D app="$APP" "OhMyBrowser" "$DMG"
 if [ "$IDENTITY" != "-" ]; then
   codesign --force --sign "$IDENTITY" --timestamp "$DMG"
 fi
 
-(cd "$DIST" && shasum -a 256 From*.zip From*.dmg > SHA256SUMS.txt)
+(cd "$DIST" && shasum -a 256 OhMyBrowser*.zip OhMyBrowser*.dmg > SHA256SUMS.txt)
 echo "Packaged:"
 ls -la "$DIST"

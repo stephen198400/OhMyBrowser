@@ -84,7 +84,7 @@ jobs:
           gh pr comment "$PR" --body-file comment.md --edit-last 2>/dev/null || gh pr comment "$PR" --body-file comment.md
 
   build:
-    name: Build From.app
+    name: Build OhMyBrowser.app
     # Same runner as release.yml, so CI builds what ships.
     runs-on: macos-26
     steps:
@@ -101,15 +101,15 @@ jobs:
 
       - name: Verify bundle
         run: |
-          codesign --verify --deep --strict --verbose=2 build/From.app
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/From.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=2 build/OhMyBrowser.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/OhMyBrowser.app/Contents/Info.plist
 
       # Launches the app three times and quits it; fails on a crash, hang or crash report.
       # Not blocking until it has proved steady on the hosted runners.
       - name: Smoke test
         continue-on-error: true
         timeout-minutes: 5
-        run: Tests/smoke-launch.sh build/From.app
+        run: Tests/smoke-launch.sh build/OhMyBrowser.app
 
       # One short journey on every pull request (thirty tabs put to sleep); the full set and the
       # component snapshots run nightly (nightly.yml). Not blocking until steady on these runners.
@@ -127,7 +127,7 @@ jobs:
           if-no-files-found: ignore
 
   build-intel:
-    name: Build From.app (Intel)
+    name: Build OhMyBrowser.app (Intel)
     # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner.
     runs-on: macos-26
     steps:
@@ -144,5 +144,5 @@ jobs:
 
       - name: Verify bundle
         run: |
-          codesign --verify --deep --strict --verbose=2 build/x86_64/From.app
-          lipo -archs build/x86_64/From.app/Contents/MacOS/From
+          codesign --verify --deep --strict --verbose=2 build/x86_64/OhMyBrowser.app
+          lipo -archs build/x86_64/OhMyBrowser.app/Contents/MacOS/OhMyBrowser

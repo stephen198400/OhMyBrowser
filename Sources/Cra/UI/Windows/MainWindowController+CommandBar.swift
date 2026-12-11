@@ -10,13 +10,6 @@ import UniformTypeIdentifiers
 extension MainWindowController {
     // MARK: Command bar
 
-    /// Arc's ⌥⌘G (gptMessage, #828): the ⌘T bar scoped to ChatGPT, or the plain bar with the switch off.
-    func newChatGPTMessage() {
-        openCommandBar(.newTab)
-        guard commandBar.isOpen, ChatGPTCommandBar.newMessage(enabled: store.settings.chatGPTInCommandBar) == .scopedToChatGPT else { return }
-        commandBar.openScoped(to: ChatGPTCommandBar.site)
-    }
-
     /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
     func openCommandBar(_ mode: CommandBarMode, attached wantsAttached: Bool = false, fromSidebarAddress: Bool = false, group: UUID? = nil) {
         guard let window else { return }
@@ -73,7 +66,7 @@ extension MainWindowController {
         positionCommandPanel()
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
         commandBarOpenedAt = Date()
-        if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+        NSApp.activate(ignoringOtherApps: true)
         // Key immediately (typing never waits); CommandBarView fades itself in.
         commandPanel.makeKeyAndOrderFront(nil)
         observeCommandBar()
@@ -423,42 +416,38 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// The first time a service plays in a WebKit page (docs/protected-media.md): "Spotify plays
-    /// with Safari's engine", with Why? (the Site Control Center says what that means). It stays
-    /// until its ✕ is pressed, Why? included, so Cra knows it was seen; only then is the service told
-    /// for good. Shown once a session per service: one left open shows again next launch. Not with
-    /// WebKit as the Web engine: every page is WebKit's then, by the user's own choice.
-    func tellAboutProtectedMedia(_ service: String) {
-        guard PageEngines.defaultEngine == .chromium, !PageEngines.wasTold(service), !offeredProtectedMedia.contains(service), window?.isVisible == true else { return }
-        offeredProtectedMedia.insert(service)
-        let told = { PageEngines.told(service) }
-        // A moment after the page shows, so it isn't lost in the tab switch.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, let window = self.window, let id = self.browsers.visibleTabID,
-                  self.sidebarUI.navState(for: id).protectedMedia == service else {
-                self?.offeredProtectedMedia.remove(service)
-                return
-            }
-            let page = self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            self.slowResponseToastTab = nil
-            self.protectedVideoPromptUp = false
-            self.toast.show("\(service) plays with Safari's engine",
-                            action: ShinyToast.Action(title: "Why?") { [weak self] in self?.showSiteControlsFromTheirButton() },
-                            page: page, in: window, theme: self.focusedSpace.theme, onClose: told)
-        }
-    }
-
     /// Arc's toast at the top right of the page (ShinyToast): Cra's confirmations.
     func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
                    onTap: (() -> Void)? = nil) {
         guard let window else { return }
         let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
         slowResponseToastTab = nil
-        protectedVideoPromptUp = false
         toast.show(text, keyCap: keyCap, action: action, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
     }
 
-    /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),
-    /// off by default: one pill per window (#579), its face over the other tabs.
-    var agentPillPerPage: Bool { MCPServer.shared.pillPerPage }
+    func commitAddress(_ typed: String, in id: UUID) {
+        guard let item = store.item(id) else { return }
+        switch SidebarAddressEdit.commit(typed: typed, currentURL: item.tab?.url ?? "", pinned: store.isPinned(id),
+                                         searchURL: commandBar.engine.searchURL) {
+        case .none: break
+        case .load(let url):
+            if selectedTabID != id { store.selectTab(id, window: windowID) }
+            loadInSelectedTab(url)
+        case .newTab(let url): store.createTab(url: url, window: windowID)
+        }
+    }
+
+    func loadInSelectedTab(_ url: String) {
+        guard let id = selectedTabID else { return }
+        if store.isIncognito(item: id), !IncognitoPages.allows(url) {
+            store.createTab(url: url, window: windowID)
+            return
+        }
+        let wasEmpty = store.item(id)?.isEmptyTab == true
+        store.updateTab(id, url: url)
+        browsers.noteExplicitNavigation(id)
+        if let rt = browsers.ensureRuntime(for: id), !wasEmpty { rt.browser.loadURL(url) }
+        refresh()
+        browsers.show(store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID), focused: id, focus: true)
+    }
 }

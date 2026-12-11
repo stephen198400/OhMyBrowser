@@ -55,9 +55,8 @@ enum SidebarSymbols {
     /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
     static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
 
-    /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
     static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
-        IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
+        image(name, size: size, weight: weight)
     }
 
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
@@ -803,7 +802,6 @@ class SidebarRowView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: switchesFromBehind,
                                                  broughtCraForward: PageFirstClickPatch.bringsCraForward(event))
-            || event.map(TestGesture.posted) == true
     }
     var switchesFromBehind: Bool { list?.store.settings.switchTabsFromBehind ?? false }
 
@@ -1105,7 +1103,7 @@ class SidebarRowView: NSView {
         // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
         // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
         // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
-        if event.type == .leftMouseDown, window is FloatingSidebarPanel, !TestGesture.posted(event) {
+        if event.type == .leftMouseDown, window is FloatingSidebarPanel {
             // The floating sidebar's panel never makes Cra active itself: its click while another app is in front goes as
             // on the docked sidebar, bringing Cra forward and opening the row only with the setting on (#1070).
             let click = PageFirstClick.floatingSidebarClick(craIsActive: NSApp.isActive, switchFromBehind: switchesFromBehind)
@@ -1224,11 +1222,6 @@ struct TabRowModel: Equatable {
     var shared: Bool = false
     /// A call shares another tab and can switch to this one: "Share this tab instead" on hover.
     var canShareInstead: Bool = false
-    /// An MCP agent works in the tab: its face sits where the close button shows on hover.
-    var agent: Bool = false
-    /// What else marks it while the agent works (Settings ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
-    /// round its icon or a tint over the row; `.none` with no agent.
-    var agentMark: MCPAgentPresence.SidebarMark = .none
     var audible: Bool
     var muted: Bool
     var unread: Bool
@@ -1604,42 +1597,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// For cra://debug?rowControls: the row's trailing controls left to right, with their x (#944).
     var debugTrailing: String {
         let names: [(NSView, String)] = [(peekBadge, "peek"), (closeButton, "close"), (unreadDot, "unread"), (soundButton, "sound"),
-                                         (agentFace, "agent"), (shareInsteadButton, "share")]
+                                         (shareInsteadButton, "share")]
         let shown = names.filter { $0.0.superview != nil && !$0.0.isHidden }.sorted { $0.0.frame.minX < $1.0.frame.minX }
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
-    private lazy var agentFace = AgentFaceView()
-    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), made the first time it shows.
-    private var agentGlow: AgentRowGlowLayer?
-    private var agentTint: AgentTintLayer?
-
-    private func syncAgentMark(_ mark: MCPAgentPresence.SidebarMark) {
-        if mark == .glow, agentGlow == nil {
-            // Under the row's fill: the open row's white covers its middle, as in Toni's mockup.
-            let glow = AgentRowGlowLayer()
-            layer?.insertSublayer(glow, at: 0)
-            agentGlow = glow
-        }
-        if mark == .tint, agentTint == nil {
-            let tint = AgentTintLayer()
-            layer?.insertSublayer(tint, at: 1)
-            agentTint = tint
-        }
-        agentGlow?.isHidden = mark != .glow
-        agentTint?.isHidden = mark != .tint
-        if mark == .glow || mark == .tint { needsLayout = true }
-    }
-
-    /// Scenarios (cra://debug?rowAgentMark=<row>): what marks the row besides the face: "glow around=<0|1> r=… o=…
-    /// pulse=<0|1>" (around: the glow's layer reaches past the row's fill on every side), "tint" or "none".
-    var agentMarkReadout: String {
-        if let g = agentGlow, !g.isHidden {
-            let around = g.frame.contains(fillRect) && g.frame.width > fillRect.width && g.frame.height > fillRect.height
-            return "glow around=\(around ? 1 : 0) " + g.readout.dropFirst("glow ".count)
-        }
-        if let t = agentTint, !t.isHidden { return "tint" }
-        return "none"
-    }
+    var agentMarkReadout: String { "none" }
     private lazy var unreadDot: NSView = {
         let dot = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
         dot.wantsLayer = true
@@ -1691,11 +1653,6 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         soundButton.isHidden = !sound
         if sound != showsSound { showsSound = sound; needsLayout = true }
-        if m.agent && !isHovered && !m.editing {
-            agentFace.show(fill: colors.textPrimary)
-            shown.append(agentFace)
-        }
-        syncAgentMark(m.agentMark)
         // A tab with a Peek open keeps its badge on hover, as Arc's does: the × comes in after it, not in its place (#944).
         if let peek = m.peekIcon, !m.editing {
             peekBadge.show(peek, flip: false, colors: colors)
@@ -1754,8 +1711,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         var x = CGFloat(lead.iconX)
         favicon.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
-        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: CraMetrics.rowCorner) }
-        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: CraMetrics.rowCorner) }
+        // Agent mark layers removed.
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).
             x += CraMetrics.favicon + 4
@@ -1773,7 +1729,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         // The unread dot and a peek badge are centred where the close button shows on hover.
         let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
             TabRowTrailing.Control(width: $0.frame.width,
-                                   slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) || $0 === agentFace ? Self.closeSize : nil,
+                                   slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) ? Self.closeSize : nil,
                                    gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
         })
         for (v, vx) in zip(accessories, trailing.controlX) {

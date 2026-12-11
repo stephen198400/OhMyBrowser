@@ -546,14 +546,8 @@ final class PaneToolbarView: NSView {
                 return devDivider
             case .secondDivider:
                 return devSecondDivider
-            case .captureWindow:
-                // Arc's Capture Window: Capture in Portrait Mode's popover, hung under the button (#1295).
-                return glyph("captureWindow", "photo", help: "Capture in Portrait Mode", width: 28) { bar in
-                    if let b = bar.buttons["captureWindow"] { PageCommands.nextPortraitAnchor = (b, b.bounds, .minY) }
-                    bar.actions.performAction("capturePortrait")
-                }
-            case .capture:
-                return glyph("capture", "camera", help: "Capture (⇧⌘2)", width: 28) { $0.actions.performAction("capturePage") }
+            case .captureWindow, .capture:
+                return NSView()
             case .console:
                 return glyph("console", "terminal", help: "Toggle Console (⌥⌘J)", width: 28) { $0.actions.performAction("jsConsole") }
             case .network:
@@ -581,12 +575,8 @@ final class PaneToolbarView: NSView {
                     }
                 }
                 return b
-            case .reader(let open):
-                // Reader (#1202, not in Arc): a page of text, filled while Reader shows; this bar's own tab, a split
-                // pane's too.
-                let tab = m.tabID
-                return glyph("reader", open ? "doc.plaintext.fill" : "doc.plaintext", help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)",
-                             width: rightBox, iconSize: 15) { bar in bar.actions.toggleReader(tab) }
+            case .reader:
+                return NSView()
             case .blockedPopups:
                 // Chrome's blocked pop-ups icon in the address bar: a window crossed out (#357).
                 let tab = m.tabID
@@ -891,8 +881,6 @@ final class PaneToolbarView: NSView {
         let menu = NSMenu()
         let focus = { [weak self] in if let id = self?.paneTabID { self?.actions.focusPane(id) } }
         menu.addItem(ToolbarMenuAction.item("Copy URL", shortcut: "copyURL", { [weak self] in self?.copyURL() }))
-        menu.addItem(ToolbarMenuAction.item("Capture…", shortcut: "capturePage", { [weak self] in focus(); self?.actions.performAction("capturePage") }))
-        menu.addItem(ToolbarMenuAction.item("Capture Full Page", shortcut: "captureFullPage", { [weak self] in focus(); self?.actions.performAction("captureFullPage") }))
         menu.addItem(.separator())
         menu.addItem(ToolbarMenuAction.item("Manage Extensions…", { [weak self] in self?.actions.performAction("manageExtensions") }))
         if model.kind == .normal {

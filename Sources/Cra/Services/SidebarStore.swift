@@ -51,10 +51,6 @@ final class SidebarStore {
 
     var settings = AppSettings() {
         didSet {
-            // Deliver the disable edge inline, including master-switch/replacement and same-turn off/on.
-            if oldValue.askOnPage && !settings.askOnPage {
-                NotificationCenter.default.post(name: AskOnPage.disabledNotification, object: self)
-            }
             settingsStore.save(settings)
         }
     }
@@ -1303,26 +1299,6 @@ extension SidebarStore {
     }
 
     func touchAfterImport() { touch() }
-
-    /// What the iPhone asked for through sync (PhonePins.plan, SettingsSyncService): each pinned tab at the end of its
-    /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, and each tab it unpinned archived as
-    /// unpinning it here would.
-    func applyPhonePins(_ steps: [PhonePins.Step]) {
-        var added = false
-        var unpinned: [UUID] = []
-        for step in steps {
-            switch step {
-            case .add(let item):
-                guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
-                insertItem(item, into: parent, at: nil)
-                added = true
-            case .unpin(let id):
-                unpinned.append(id)
-            }
-        }
-        if added { touch() }
-        if !unpinned.isEmpty { archiveTabs(unpinned, reason: .manual) }
-    }
 
     /// Posted with the store once `replace(document:)` has put a synced sidebar in: the browser
     /// managers put each live page's own address back (BrowserManager.reassertLivePages).
@@ -3332,7 +3308,7 @@ extension SidebarStore {
         guard let previous = spaces[space.id] else { return }
         defer {
             if previous.profileID != space.profileID {
-                NotificationCenter.default.post(name: AskOnPage.profileChangedNotification, object: self, userInfo: ["spaceID": space.id])
+                // Profile changed for space.
             }
         }
         storedThemes[space.id] = nil
@@ -3423,12 +3399,7 @@ extension SidebarStore {
         return result
     }
 
-    private func notifyAskProfileChanges(_ previous: [UUID: AskProfileOwnership], spaces: Set<UUID> = []) {
-        let tabs = Set(previous.keys.filter { previous[$0] != askProfileOwnership(of: $0) })
-        guard !tabs.isEmpty || !spaces.isEmpty else { return }
-        NotificationCenter.default.post(name: AskOnPage.profileChangedNotification, object: self,
-                                        userInfo: ["tabIDs": tabs, "spaceIDs": spaces])
-    }
+    private func notifyAskProfileChanges(_ previous: [UUID: AskProfileOwnership], spaces: Set<UUID> = []) {}
 
     func profile(_ id: UUID?) -> BrowserProfile? { id.flatMap { p in profiles.first { $0.id == p } } }
 
@@ -3527,7 +3498,7 @@ extension SidebarStore {
         if isProfileList(s.favoritesContainerID) { s.favoritesContainerID = profileList(profileID) }
         s.profileID = profileID
         spaces[id] = s
-        NotificationCenter.default.post(name: AskOnPage.profileChangedNotification, object: self, userInfo: ["spaceID": id])
+        // Profile changed for space.
         touch()
     }
 

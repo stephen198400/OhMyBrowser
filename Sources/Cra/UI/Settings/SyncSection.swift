@@ -91,7 +91,7 @@ struct SyncSection: View {
     private var iCloudUnavailableReason: String {
         FileManager.default.ubiquityIdentityToken == nil
             ? "Sign in to iCloud in System Settings to sync this way."
-            : "This build of From cannot use iCloud. The signed release can."
+            : "This build of OhMyBrowser cannot use iCloud. The signed release can."
     }
 
     private var status: String {
@@ -130,7 +130,7 @@ struct SyncSection: View {
     }
 
     private func chooseFolder() {
-        let panel = folderPanel(prompt: "Sync Here", message: "Choose a folder your Macs share, in Dropbox, OneDrive or a similar service. From keeps its files in a “Cra” folder inside it.")
+        let panel = folderPanel(prompt: "Sync Here", message: "Choose a folder your Macs share, in Dropbox, OneDrive or a similar service. OhMyBrowser keeps its files in a “Cra” folder inside it.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         notice = nil
         if case .failed(let reason) = sync.enable(folder: url) { notice = reason }
@@ -146,7 +146,7 @@ struct SyncSection: View {
         let panel = folderPanel(prompt: "Import", message: "Choose the folder that holds the exported “Cra” folder, or that folder itself.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         sync.summary(ofBundleIn: url) { summary in
-            if let summary { importing = (url, summary) } else { notice = "The folder holds no From settings." }
+            if let summary { importing = (url, summary) } else { notice = "The folder holds no OhMyBrowser settings." }
         }
     }
 }

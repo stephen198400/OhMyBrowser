@@ -60,7 +60,7 @@ struct ExtensionsPane: View {
             .padding(.top, 7.5)
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
             SettingsFootnote(store.settings.chromeEngine
-                             ? (extensions.needsRestart ? "Restart From to apply the change." : "Extensions load when From starts.")
+                             ? (extensions.needsRestart ? "Restart OhMyBrowser to apply the change." : "Extensions load when OhMyBrowser starts.")
                              : "Extensions need the Chrome engine (Advanced pane).")
         }
         .onAppear { extensions.reload() }

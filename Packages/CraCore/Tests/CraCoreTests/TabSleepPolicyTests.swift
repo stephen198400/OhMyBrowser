@@ -17,25 +17,24 @@ struct TabSleepPolicyTests {
     /// sweep for memory pressure.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153"), .bug("https://github.com/VictorKildahl/cra/issues/136")) func defaultsAreArcs() throws {
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(s.tabSleepTimerEnabled && s.tabSleepAfter == .fourHours && !s.tabSleepOnMemoryPressure)
+        #expect(s.tabSleepTimerEnabled && s.tabSleepAfter == .thirtyMinutes && s.tabSleepOnMemoryPressure)
         let policy = TabSleepPolicy.timer(s.tabSleepAfter)
-        // A pass asks at most 16 pages since #616 (Victor approved the change, 20 Nov 2026).
-        #expect(policy == TabSleepPolicy(hiddenFor: 4 * 3600, keepsRecentTabs: true, limit: 16))
-        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: s.tabSleepOnMemoryPressure, lastSweep: nil, now: now))
+        #expect(policy == TabSleepPolicy(hiddenFor: 30 * 60, keepsRecentTabs: false, limit: 16))
+        #expect(TabSleepPolicy.sweepsForPressure(.critical, enabled: s.tabSleepOnMemoryPressure, lastSweep: nil, now: now))
     }
 
     /// 0.1.22–0.1.27 saved their own switch; it neither turns the clock off nor sets its time.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153")) func earlierSwitchIsIgnored() throws {
         let json = #"{"tabSleepEnabled": false, "tabSleep": "fifteenMinutes"}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-        #expect(s.tabSleepTimerEnabled && s.tabSleepAfter == .fourHours)
+        #expect(s.tabSleepTimerEnabled && s.tabSleepAfter == .thirtyMinutes)
     }
 
-    /// An unknown time (a later Cra's) falls back to 4 hours without resetting the file.
+    /// An unknown time (a later Cra's) falls back to the default without resetting the file.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153")) func unknownTimeFallsBack() throws {
         let json = #"{"tabSleepAfter": "fortnight", "searchEngine": "kagi"}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-        #expect(s.tabSleepAfter == .fourHours && s.searchEngine == .kagi)
+        #expect(s.tabSleepAfter == .thirtyMinutes && s.searchEngine == .kagi)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153")) func thresholds() {
@@ -51,8 +50,8 @@ struct TabSleepPolicyTests {
         #expect(policy.candidates(p, visible: [visible], now: now) == [])
         #expect(policy.candidates(p, visible: [visible], protectedRecent: 2, now: now) == [p[2].id])
         let many = pages(hiddenMinutesAgo: (0..<12).map { 300 + Double($0) })
-        // The visible tab and the 9 hidden most recently stay: the 3 hidden longest go, oldest first.
-        #expect(policy.candidates(many, visible: [visible], now: now) == [many[12].id, many[11].id, many[10].id])
+        // The visible tab and the 4 hidden most recently stay (5 total): the 8 hidden longest go, oldest first.
+        #expect(policy.candidates(many, visible: [visible], now: now) == (5...12).reversed().map { many[$0].id })
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153")) func eightHoursKeepsThemToo() {
@@ -105,7 +104,7 @@ struct TabSleepPolicyTests {
     /// The minute's pass is 60 s apart give or take; at warning a sweep skips one pass (every
     /// 2 minutes, which the old 90 s already meant), at critical it sweeps every pass (#237).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/237")) func pressureSweepCadence() {
-        func sweeps(_ level: PerfSystemSample.Pressure, after s: TimeInterval) -> Bool {
+        func sweeps(_ level: MemoryPressure, after s: TimeInterval) -> Bool {
             TabSleepPolicy.sweepsForPressure(level, enabled: true, lastSweep: now.addingTimeInterval(-s), now: now)
         }
         #expect(!sweeps(.warning, after: 60.2) && sweeps(.warning, after: 119.8) && sweeps(.warning, after: 120.3))
@@ -200,7 +199,7 @@ struct TabSleepPolicyTests {
     }
 
     @Test func pressureLevels() {
-        #expect([PerfSystemSample.Pressure.normal, .warning, .critical, .unknown].map(\.isShort) == [false, true, true, false])
+        #expect([MemoryPressure.normal, .warning, .critical, .unknown].map(\.isShort) == [false, true, true, false])
     }
 
     /// Why a candidate stays awake without being asked, the first that holds (#214).

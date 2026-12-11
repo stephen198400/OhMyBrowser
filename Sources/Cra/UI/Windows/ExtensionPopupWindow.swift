@@ -144,7 +144,6 @@ final class ExtensionPopupWindow: NSWindow {
         host?.addChildWindow(w, ordered: .above)
         w.orderFront(nil)
         w.addChildWindow(bubble, ordered: .above)
-        HitchMonitor.mark("extension framed window=\(w.windowNumber) bubble=\(bubble.windowNumber) anchor=\(NSStringFromPoint(anchor)) frame=\(NSStringFromRect(w.frame))")
 
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
             w.observers.append(NotificationCenter.default.addObserver(forName: name, object: bubble, queue: .main) { [weak w] _ in
@@ -217,7 +216,6 @@ final class ExtensionPopupWindow: NSWindow {
         bubble.parent?.removeChildWindow(bubble)
         addChildWindow(bubble, ordered: .above)
         bubbleTakenBack += 1
-        HitchMonitor.mark("extension popup: bubble taken back from Chrome's window (\(bubbleTakenBack))")
     }
 
     /// The press that may start a title-bar drag. Cra drags the frame itself (#786): in a drag macOS runs, the page

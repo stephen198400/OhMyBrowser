@@ -309,7 +309,6 @@ extension LittleWindowController {
     func openCommandBar() {
         guard let window else { return }
         tooltipTimer?.invalidate(); hideTooltip()
-        closeCapture()
         closePopup()
         let prefill = hasPage ? currentURL : nil
         // Suggestions come from the normal profile even when an incognito window was in front.

@@ -22,9 +22,8 @@ public struct TabSleepPolicy: Equatable, Sendable {
         self.reason = reason
     }
 
-    /// Arc never discards the pages of the 10 tabs used last (WebContentLifecycleOptimization's
-    /// protectedLRUTabCount).
-    public static let protectedRecentTabs = 10
+    /// Keep only the 5 most recently used tabs protected from background sleep.
+    public static let protectedRecentTabs = 5
 
     /// "Force tabs out of memory after:". Arc's 4 hours, or longer, keep the 10 tabs used last;
     /// a shorter time is asked for to close those too, since they hold most of the memory.
@@ -39,7 +38,7 @@ public struct TabSleepPolicy: Equatable, Sendable {
     /// none left in the last 5 minutes, so a tab just left (or just woken) isn't closed again.
     /// 3 at warning; 9 at critical, so a sweep keeps up with tabs opened faster than the clock
     /// closes them (#237: a burst of YouTube tabs held a 16 GB Mac 7 GB over its memory).
-    public static func memoryPressure(_ level: PerfSystemSample.Pressure) -> TabSleepPolicy {
+    public static func memoryPressure(_ level: MemoryPressure) -> TabSleepPolicy {
         TabSleepPolicy(hiddenFor: 5 * 60, keepsRecentTabs: false, limit: level == .critical ? 9 : 3, reason: .memoryPressure)
     }
 
@@ -64,7 +63,7 @@ public struct TabSleepPolicy: Equatable, Sendable {
     /// after pages close, so at warning a sweep skips a pass for the last one to tell (every
     /// 2 minutes); at critical it sweeps every pass (#237). Half a pass of slack absorbs the
     /// timer's jitter.
-    public static func sweepsForPressure(_ pressure: PerfSystemSample.Pressure, enabled: Bool, lastSweep: Date?, now: Date) -> Bool {
+    public static func sweepsForPressure(_ pressure: MemoryPressure, enabled: Bool, lastSweep: Date?, now: Date) -> Bool {
         guard enabled, pressure.isShort else { return false }
         guard let lastSweep else { return true }
         let passes: TimeInterval = pressure == .critical ? 1 : 2
@@ -275,10 +274,6 @@ public struct TabSleepPolicy: Equatable, Sendable {
     }
 }
 
-extension PerfSystemSample.Pressure {
-    /// macOS warns while the compressor works hard; critical is the same state further along.
-    public var isShort: Bool { self == .warning || self == .critical }
-}
 
 /// Settings ▸ Tabs ▸ "Force tabs out of memory after:" (GitHub #153). Arc's 4 hours by default;
 /// the checkbox, not a case, turns the clock off.

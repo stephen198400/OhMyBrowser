@@ -175,16 +175,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private(set) var isIncognito = false
     let isPeek: Bool
     private(set) weak var peekParent: MainWindowController?
-    /// The browser window currently hosting Capture for this window, if any (#835).
-    weak var activeCaptureHost: MainWindowController?
-    /// The normal browser window that hosts Capture for an ordinary Little Window (never an
-    /// incognito or Blank Window, so "New Easel" and "Send To…" land in a normal space).
-    var captureHost: MainWindowController? {
-        let candidates = app.mainWindows.map { ContentCapture.HostWindow(id: $0.windowID, isStandalone: $0.isStandalone) }
-        guard let id = ContentCapture.hostWindowID(from: candidates, lastNormalWindowID: store.lastNormalWindowID,
-                                                   fallbackID: app.main?.windowID) else { return app.main }
-        return app.mainWindows.first { $0.windowID == id } ?? app.main
-    }
     /// This Peek to its window's veil (MainWindowController.showPeekVeil).
     let peekID = UUID()
     /// The tab the Peek came from: links that leave the Peek open as tabs placed from it, and
@@ -251,12 +241,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// window, in that window's space's colour (#1097).
     private(set) lazy var finder = LittleFindBar(window: { [weak self] in self?.window }, browser: { [weak self] in self?.browser },
                                                  page: { [weak self] in self?.findPage },
-                                                 kind: isPeek ? .peek : .littleWindow, store: app.store, clock: app.composition.clock,
-                                                 spaceID: { [weak self] in self?.peekParent?.focusedSpaceID },
-                                                 tone: { [weak self] in
-                                                     guard let theme = self?.peekParent?.focusedSpace.theme.shown else { return "#DDDDDD" }
-                                                     return theme.accent ?? theme.colors.first ?? "#DDDDDD"
-                                                 })
+                                                 store: app.store, clock: app.composition.clock)
     /// The page's wait for its first response (GitHub #256), whether the toast shows it, and the
     /// check when it falls due.
     var slowResponse = SlowResponseNotice()
@@ -573,7 +558,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if let w = b.hostWindow, w.parent === window {
             w.makeKey()
             ChromiumPageFocus.focus(w)
-        } else if b.hostWindow == nil, !(b is WebKitBrowser), let window, b.containerView.window === window {
+        } else if b.hostWindow == nil, let window, b.containerView.window === window {
             // The Chromium engine: the page's view is in this window, which takes the keys itself.
             window.makeKey()
             if let render = EmbeddedPages.renderView(in: b.containerView) { window.makeFirstResponder(render) }
@@ -650,7 +635,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The screen a new Little Window opens on: the one under the pointer (in a test instance, its display).
     var placementScreen: NSScreen {
         let mouse = NSEvent.mouseLocation
-        return TestScreen.littleScreen ?? TestScreen.screen ?? NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
+        return NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
 
     /// Scenarios (cra://debug?littleOtherDesktop=): this window counts as on another desktop, which a test copy
@@ -857,7 +842,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// live browser goes with it, so history, scroll position and logins stay.
     func promote(to spaceID: UUID?) {
         guard let b = browser, hasPage else { return }
-        closeCapture()
         (b as? EaselBrowser)?.usePageLook()
         closePopup()
         commandBar.close()
@@ -982,10 +966,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         app.openLink(url, in: kind, space: state.targetSpaceID, fromIncognito: browser.isIncognito)
     }
 
-    func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {
-        guard browser === self.browser else { return }
-        captureImage(at: point)
-    }
+    func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {}
 
     /// Arc 1.171 (#202): a link from a Peek that asks for a new tab is a Today tab in the space,
     /// placed as a link from the tab under the Peek would be, and selected. The Peek waits on its

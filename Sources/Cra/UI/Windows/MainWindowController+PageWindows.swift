@@ -28,11 +28,6 @@ extension MainWindowController {
         panel.ignoresMouseEvents = true
         let find = FindBarPanel()
         shell.moveOverlays(to: panel.contentView!, findBar: find)
-        let ask = askOnPage.view
-        ask.frame = find.contentView!.bounds
-        ask.autoresizingMask = [.width, .height]
-        ask.isHidden = true
-        find.contentView!.addSubview(ask)
         window.addChildWindow(panel, ordered: .above)
         overlayPanel = panel
         findPanel = find
@@ -96,7 +91,7 @@ extension MainWindowController {
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
         let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
         let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? [])
-            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+            + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -120,20 +115,12 @@ extension MainWindowController {
         let inset = CraMetrics.findBarInset
         var page = page
         if let window, page.maxX > window.frame.maxX { page.size.width = max(0, window.frame.maxX - page.minX) }
-        if askOnPage.state.enabled {
-            let cover = shell.floatingToolbarCover
-            let available = AskOnPageLayout.frame(preferred: CGSize(width: 400, height: CGFloat.greatestFiniteMagnitude),
-                                                 page: page, inset: inset, toolbarOverPage: cover).size
-            askOnPage.constrain(to: available)
-            return AskOnPageLayout.frame(preferred: askOnPage.size, page: page, inset: inset, toolbarOverPage: cover)
-        }
         return FindBarPlacement.frame(page: page, size: CraMetrics.findBarSize, inset: inset,
                                       toolbarOverPage: shell.floatingToolbarCover)
     }
 
     /// Attaches the visible tabs' Chrome windows over their pane areas, hides the others.
     func browserManagerPageWindowsChanged(focus requested: Bool) {
-        askOnPage.service.refresh()
         guard let window else { return }
         // A page that turns up after its tab was switched to (made on the press) leaves the keys
         // with a field of Cra's own that took them meanwhile: a double-click's rename (#424).
@@ -1056,7 +1043,7 @@ extension MainWindowController {
         CraLog.note("tab \(tabID.uuidString.prefix(8)) brought to the front by its \(byPage ? "page" : "extension"): "
                     + "\(outcome) (window key=\(windowIsKey), another window key=\(otherKey))")
         switch outcome {
-        case .windowAndApp where !HitchMonitor.background:
+        case .windowAndApp:
             showWindow(nil)
             NSApp.activate(ignoringOtherApps: true)
         case .window:
@@ -1093,10 +1080,7 @@ extension MainWindowController {
         return true
     }
 
-    func browserManagerCaptureImage(at point: NSPoint, tabID: UUID) {
-        guard tabID == browsers.visibleTabID else { return }
-        capturePage(liftImageAt: point)
-    }
+    func browserManagerCaptureImage(at point: NSPoint, tabID: UUID) {}
 
     func browserManagerOpenLink(_ url: String, in kind: CraLinkWindow, space: UUID?, fromIncognito: Bool) {
         app.openLink(url, in: kind, space: space, fromIncognito: fromIncognito)

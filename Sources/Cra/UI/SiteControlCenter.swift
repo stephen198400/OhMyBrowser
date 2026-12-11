@@ -14,8 +14,6 @@ struct SiteControlCenterActions {
     /// Gets the Share button, to hang the share list from.
     var share: (NSView) -> Void = { _ in }
     var copyURL: () -> Void = {}
-    var capture: () -> Void = {}
-    var captureFullPage: () -> Void = {}
     var runExtension: (String) -> Void = { _ in }
     var addExtension: () -> Void = {}
     var manageExtensions: () -> Void = {}
@@ -26,10 +24,7 @@ struct SiteControlCenterActions {
     var siteSettings: () -> Void = {}
     /// The lock: the page's certificate. nil without one (http, Chromium's pages).
     var showCertificate: (() -> Void)?
-    /// A WebKit page's "Learn more" (docs/protected-media.md).
     var learnAboutProtectedMedia: () -> Void = {}
-    /// The Safari's Engine row's click, with the row as it stood (SafariEngineRow says what each does).
-    var pressSafariEngine: (SafariEngineRow) -> Void = { _ in }
     /// Arc's New Boost, in the second action slot and the More menu; nil where a page can't be
     /// boosted (not a website, or Boosts off in Settings), and Copy URL takes the slot.
     var newBoost: (() -> Void)?
@@ -67,17 +62,14 @@ final class SiteControlCenterView: NSView {
     private let tab: UUID?
     /// A WebKit page's service ("Spotify"): the card that says why takes the extensions' place.
     private let protectedMedia: String?
-    /// The Safari's Engine row, nil without it (a page that uses no DRM).
-    private let safariEngine: SafariEngineRow?
     private var extensions: ExtensionStore { .shared }
     /// The tiles by extension ID, whose icons follow the extensions' own changes in place.
     private var extensionTiles: [String: SiteExtensionTile] = [:]
     var debugColours: String { colors.debugDescription }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
-         safariEngine: SafariEngineRow? = nil, actions: SiteControlCenterActions, store: SidebarStore) {
+         actions: SiteControlCenterActions, store: SidebarStore) {
         self.protectedMedia = protectedMedia
-        self.safariEngine = safariEngine
         self.url = url
         self.secure = secure
         self.profile = profile
@@ -119,7 +111,7 @@ final class SiteControlCenterView: NSView {
     var extensionCount: Int { pickableExtensions.count }
 
     private var pickableExtensions: [ExtensionStore.Entry] {
-        protectedMedia == nil ? orderedExtensions : orderedExtensions.filter(ExtensionStore.runsOnWebKitPage)
+        orderedExtensions
     }
 
     /// The ringed extension's name, for `cra://debug?siteControlsRead`.
@@ -178,9 +170,10 @@ final class SiteControlCenterView: NSView {
         // The four raised action buttons.
         let share = actions.share
         let second: (String, String, () -> Void) = actions.newBoost.map { (BoostGlyph.symbol, "New Boost", $0) } ?? ("link", "Copy URL", actions.copyURL)
-        for (i, (symbol, help, run)) in [("square.and.arrow.up", "Share", {}), second,
-                                         ("camera", "Capture this page", actions.capture),
-                                         ("text.viewfinder", "Capture the full page", actions.captureFullPage)].enumerated() {
+        let topActions: [(String, String, () -> Void)] = actions.newBoost != nil
+            ? [("square.and.arrow.up", "Share", {}), second, ("link", "Copy URL", actions.copyURL)]
+            : [("square.and.arrow.up", "Share", {}), second]
+        for (i, (symbol, help, run)) in topActions.enumerated() {
             let b = SiteActionButton(symbol: symbol, help: help, colors: colors, action: run)
             if i == 0 { b.onClick = { [weak b] in if let b { share(b) } } }
             b.frame = NSRect(x: x + CGFloat(i) * (M.tile.width + M.gap), y: y, width: M.tile.width, height: M.tile.height)
@@ -200,10 +193,9 @@ final class SiteControlCenterView: NSView {
             let ext = SiteSectionView(title: "Extensions", hoverText: "Manage", colors: colors, onHeaderClick: actions.manageExtensions)
             extensionTiles = [:]
             var tiles: [NSView] = orderedExtensions.map { e in
-                let off = protectedMedia.flatMap { ExtensionStore.runsOnWebKitPage(e) ? nil : ExtensionStore.offOnProtectedMedia($0) }
                 let tile = SiteExtensionTile(entry: e, pinned: extensions.isPinned(e.extensionID, inProfile: profile), colors: colors,
-                                             offHelp: off,
-                                             run: { [actions] in if off == nil { actions.runExtension(e.extensionID) } },
+                                             offHelp: nil,
+                                             run: { [actions] in actions.runExtension(e.extensionID) },
                                              togglePin: { [profile] in
                                                  ExtensionStore.shared.setPinned(e.extensionID, !ExtensionStore.shared.isPinned(e.extensionID, inProfile: profile), inProfile: profile)
                                              })
@@ -267,20 +259,8 @@ final class SiteControlCenterView: NSView {
             let dark = !store.settings.keepsLight(url: url)
             rowsSpec.append(("moon.fill", "Dark Website", dark ? "On" : "Off", dark, { store.settings.toggleDarkWebsite(url: url) }))
         }
-        // A page that plays DRM, or one in WebKit: which engine plays this site, or for a mixed
-        // site (YouTube) its protected videos or just this one (docs/protected-media.md).
-        if let row = safariEngine {
-            let press = actions.pressSafariEngine
-            rowsSpec.append(("safari", "Safari’s Engine", row.state, row.isOn, { press(row) }))
-        }
-        // The switch's help says what doesn't carry over to Safari's engine (#1203), as its tooltip.
-        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "This site"
         for (i, r) in rowsSpec.enumerated() {
             let row = SiteSettingRow(symbol: r.0, title: r.1, subtitle: r.2, active: r.3, colors: colors, action: r.4)
-            if r.0 == "safari", let engineRow = safariEngine {
-                row.toolTip = engineRow.help(site: siteName)
-                row.setAccessibilityHelp(row.toolTip)
-            }
             row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
             settings.addSubview(row)
         }
@@ -1031,7 +1011,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     }
 
     func show(relativeTo rect: NSRect, of view: NSView, url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?,
-              protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, toggleChecked: Bool = false,
+              protectedMedia: String? = nil, toggleChecked: Bool = false,
               store: SidebarStore, actions: SiteControlCenterActions) {
         if !toggleChecked, closesInstead() { endPicking(); return }
         if let popover, popover.isShown { replacing = true; popover.performClose(nil); replacing = false }
@@ -1045,8 +1025,6 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         // opens over it).
         func closing(_ f: @escaping () -> Void) -> () -> Void { { [weak p] in p?.performClose(nil); f() } }
         acts.copyURL = closing(actions.copyURL)
-        acts.capture = closing(actions.capture)
-        acts.captureFullPage = closing(actions.captureFullPage)
         acts.runExtension = { [weak p] id in p?.performClose(nil); actions.runExtension(id) }
         acts.addExtension = closing(actions.addExtension)
         acts.manageExtensions = closing(actions.manageExtensions)
@@ -1056,13 +1034,11 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         acts.clearSiteData = closing(actions.clearSiteData)
         acts.showCertificate = actions.showCertificate.map(closing)
         acts.learnAboutProtectedMedia = closing(actions.learnAboutProtectedMedia)
-        // The page opens again in the other engine: the popover's content would be the old page's.
-        acts.pressSafariEngine = { [weak p] row in p?.performClose(nil); actions.pressSafariEngine(row) }
         acts.newBoost = actions.newBoost.map(closing)
         acts.editBoost = { [weak p] id in p?.performClose(nil); actions.editBoost(id) }
         acts.manageBoosts = closing(actions.manageBoosts)
         let content = SiteControlCenterView(url: url, secure: secure, dark: dark, themeColor: themeColor, profile: profile, incognito: incognito, tab: tab, protectedMedia: protectedMedia,
-                                            safariEngine: safariEngine, actions: acts, store: store)
+                                            actions: acts, store: store)
         let host = NSViewController()
         host.view = content
         host.preferredContentSize = content.frame.size

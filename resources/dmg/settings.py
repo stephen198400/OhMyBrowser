@@ -1,5 +1,5 @@
-# dmgbuild settings for From.dmg, run by scripts/package.sh:
-#   dmgbuild -s resources/dmg/settings.py -D app=build/From.app From build/dist/From.dmg
+# dmgbuild settings for OhMyBrowser.dmg, run by scripts/package.sh:
+#   dmgbuild -s resources/dmg/settings.py -D app=build/OhMyBrowser.app OhMyBrowser build/dist/OhMyBrowser.dmg
 # The window mirrors Dia's installer: 800x400 pt, no chrome, 212 pt icons with the
 # app on the left and Applications on the right of the chevron drawn into
 # background.png (regenerate it with scripts/make-dmg-background.swift).

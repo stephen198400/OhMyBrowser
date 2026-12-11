@@ -11,11 +11,6 @@ extension LittleWindowController {
     /// has them for a tab: ⌥⌘I closes DevTools that are open.
     func runDevTools(_ command: DevToolsToggle.Command) {
         guard let b = browser else { return }
-        // WebKit's inspector (a DRM service's page) reports nothing back: it is only ever asked to show.
-        guard !(b is WebKitBrowser) else {
-            b.showDevTools()
-            return
-        }
         let open = devTools.state == .open
         let (effect, frontend) = devTools.run(command)
         // A press made while DevTools close is done when they reopen (DevToolsToggle.didClose),

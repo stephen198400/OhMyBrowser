@@ -214,7 +214,6 @@ extension LittleWindowController {
     /// change, or a navigation the other engine has to show).
     func replacePage(at url: String) {
         guard let old = browser else { return }
-        closeCapture()
         endDevTools(of: old)
         old.delegate = nil
         if let w = old.hostWindow, w.parent === window { window?.removeChildWindow(w); w.orderOut(nil) }
@@ -250,7 +249,6 @@ extension LittleWindowController {
     /// Menu / key actions while this window is key. Returns false for actions
     /// that are not the little window's (the app handles those).
     func handle(action id: String) -> Bool {
-        if handleCapture(action: id) { return true }
         // A shortcut for a Peek button presses it as a click would, and the action runs at once (#385).
         if isPeek, !closingPeek, let control = PeekControl.pressed(byAction: id) { controls?.pressFromKey(control) }
         // ⌃Tab in a Peek is its browser window's: Arc switches tabs and parks the Peek (#1026).
@@ -292,8 +290,6 @@ extension LittleWindowController {
         case "copyURLQuote": PageCommands.copyURLAsQuote(self)
         case "savePageAs": PageCommands.savePageAs(self)
         case "installApp": PageCommands.installApp(self)
-        case "captureFullPage": PageCommands.captureFullPage(self)
-        case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)
         case "pictureInPicture": browser?.requestPictureInPicture(automatic: false)
         case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }

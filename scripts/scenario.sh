@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drives the real From.app through a user journey (Tests/Scenarios/<name>.scenario) on a
+# Drives the real OhMyBrowser.app through a user journey (Tests/Scenarios/<name>.scenario) on a
 # throwaway profile, behind your other windows, then checks the same invariants for every
 # scenario: still running, no new crash report, no page crash ("Aw, Snap!") in the performance
 # recorder's report, no fault in cra.log, the sidebar sound,
@@ -11,7 +11,7 @@
 #   scripts/scenario.sh web-features      the web features' scenarios (Tests/web-features.tsv), a release's gate
 #   scripts/scenario.sh snapshots         every scenario that takes a snapshot, compared strictly on a 2x screen, a release's gate
 #
-# CRA_APP (default build/From.app) picks the build; CRA_FLAGS (FeatureFlags) is passed on, so
+# CRA_APP (default build/OhMyBrowser.app) picks the build; CRA_FLAGS (FeatureFlags) is passed on, so
 # CRA_FLAGS=backdrop=material runs the NSVisualEffectView path. Scenarios marked
 # "requires screen" (they take over a Space) run only with CRA_SCENARIO_SCREEN=1, as in CI.
 # CRA_BUDGETS=report (the nightly on GitHub's runners) prints budgets and snapshot differences
@@ -147,7 +147,7 @@ ROOT="$PWD"
 source "$ROOT/scripts/scenario-files.sh"
 # shellcheck source=scenario-helper.sh
 source "$ROOT/scripts/scenario-helper.sh"
-APP="${CRA_APP:-$ROOT/build/From.app}"
+APP="${CRA_APP:-$ROOT/build/OhMyBrowser.app}"
 FIXTURES="$ROOT/Tests/Fixtures"
 EXTENSION_ID="$(cat "$FIXTURES/Extension/ID")"
 SIDE_PANEL_EXTENSION_ID="$(cat "$FIXTURES/SidePanelExtension/ID")"
@@ -246,7 +246,7 @@ if [ "${1:-}" = "web-features" ]; then
     else passed+=("$n"); fi
   done < "$RESULTS"
   rm -f "$RESULTS"
-  APP_FOR_REPORT="${CRA_APP:-$ROOT/build/From.app}"
+  APP_FOR_REPORT="${CRA_APP:-$ROOT/build/OhMyBrowser.app}"
   {
     echo "web features on $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_FOR_REPORT/Contents/Info.plist" 2>/dev/null || echo '?')" \
          "($(cat "$APP_FOR_REPORT/Contents/Frameworks/Cra Framework.framework/Versions/Current/Resources/Info.plist" 2>/dev/null | plutil -extract CFBundleShortVersionString raw - 2>/dev/null || echo 'engine ?'), $(uname -m))"
@@ -284,7 +284,7 @@ if [ "${1:-}" = "snapshots" ]; then
   # where a real change (a fixture's new icons) fails every time. One that passed only the second time is listed.
   failed=() passed=() flaky=()
   CRA_TEST_SCREEN="$SCREEN" CRA_SNAPSHOTS=strict CRA_BUDGETS=report run_snapshots Tests/Scenarios build/scenarios "$0"
-  APP_FOR_REPORT="${CRA_APP:-$ROOT/build/From.app}"
+  APP_FOR_REPORT="${CRA_APP:-$ROOT/build/OhMyBrowser.app}"
   {
     echo "snapshots on $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_FOR_REPORT/Contents/Info.plist" 2>/dev/null || echo '?')" \
          "($(uname -m), on \"$SCREEN\"$([ -n "$VDISPLAY" ] && echo ', virtual'))"

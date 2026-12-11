@@ -19,8 +19,8 @@ struct DownloadBinTests {
     /// A click on the indicator opens Downloads, never a Finder window; without a download up, the page last shown.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1172"))
     func aClickOnTheIndicatorOpensDownloads() {
-        #expect(DownloadBin.page(binShown: true, last: .media) == .downloads)
-        #expect(DownloadBin.page(binShown: false, last: .media) == .media)
+        #expect(DownloadBin.page(binShown: true, last: .easels) == .downloads)
+        #expect(DownloadBin.page(binShown: false, last: .easels) == .easels)
     }
 
     /// Hovering a running download shows its speed, in the sizes the rows use.

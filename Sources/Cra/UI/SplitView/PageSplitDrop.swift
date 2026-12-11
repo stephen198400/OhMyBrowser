@@ -102,7 +102,7 @@ final class PageSplitDrop: PageDropTarget {
             if !NSApp.isActive, LinkDropActivation.bringsCraForward(.emptyWindow, craIsActive: false) {
                 CraLog.note("splitDrop: a link from another app on a window with no page brings Cra forward")
                 owner.showWindow(nil)
-                if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+                NSApp.activate(ignoringOtherApps: true)
             }
             return true
         }

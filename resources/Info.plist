@@ -12,15 +12,15 @@
 		<string>en-GB</string>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>From</string>
+	<string>OhMyBrowser</string>
 	<key>CFBundleIdentifier</key>
 	<string>dk.kildahl.cra</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>From</string>
+	<string>OhMyBrowser</string>
 	<key>CFBundleDisplayName</key>
-	<string>From</string>
+	<string>OhMyBrowser</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,17 +29,10 @@
 	<string>__BUILD__</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
-	<!-- Keeps the icon picked in Settings in the Dock while Cra is not running. -->
-	<key>NSDockTilePlugIn</key>
-	<string>CraDockTile.docktileplugin</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
-	<key>NSAppleScriptEnabled</key>
-	<true/>
-	<key>OSAScriptingDefinition</key>
-	<string>Cra.sdef</string>
 	<key>NSPrincipalClass</key>
 	<string>CraApplication</string>
 	<key>NSHighResolutionCapable</key>
@@ -75,10 +68,6 @@
 	     the browser is picked in the import, and with this text macOS asks instead of blocking. -->
 	<key>NSAppDataUsageDescription</key>
 	<string>Cra reads the browser you picked to import from: its spaces, tabs, bookmarks, passwords and sign-ins, and the desktop apps its extensions talk to, like 1Password. Nothing leaves your Mac.</string>
-	<key>NSUserActivityTypes</key>
-	<array>
-		<string>NSUserActivityTypeBrowsingWeb</string>
-	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -96,7 +85,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>From internal</string>
+			<string>OhMyBrowser internal</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>from</string>
@@ -164,7 +153,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>dk.kildahl.cra.sidebar-item</string>
 			<key>UTTypeDescription</key>
-			<string>From sidebar item</string>
+			<string>OhMyBrowser sidebar item</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>

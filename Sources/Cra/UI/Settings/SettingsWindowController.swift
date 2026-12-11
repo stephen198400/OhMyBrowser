@@ -10,15 +10,11 @@ struct SettingsActions {
     /// Extensions ▸ Install from .crx File…: the package to Chrome's installer through chrome://extensions; a message
     /// back for a file that isn't a current package (#1065).
     var installCrx: (URL) -> String? = { _ in nil }
-    var exportDiagnostics: () -> Void = {}
     var newProfile: () -> Void = {}
 }
 
-/// The panes in Dia's Settings sidebar (Dia 1.54.2: Account, Tabs, Privacy, Profiles, Skills,
-/// Apps, Shortcuts, Advanced). Cra has no account or AI skills/apps; General
-/// (system integration) and Extensions take rows instead; Links is Arc's Links pane.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, tabs, links, privacy, profiles, extensions, shortcuts, performance, advanced
+    case general, tabs, links, privacy, profiles, extensions, shortcuts, advanced
     var id: String { rawValue }
 
     var title: String {
@@ -30,12 +26,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .profiles: return "Profiles"
         case .extensions: return "Extensions"
         case .shortcuts: return "Shortcuts"
-        case .performance: return "Performance"
         case .advanced: return "Advanced"
         }
     }
 
-    /// Dia's sidebar glyphs are SF Symbols (compared against the running Dia's icons).
     var symbol: String {
         switch self {
         case .general: return "gearshape"
@@ -45,7 +39,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .profiles: return "person"
         case .extensions: return "puzzlepiece.extension"
         case .shortcuts: return "keyboard"
-        case .performance: return "gauge.with.dots.needle.67percent"
         case .advanced: return "gearshape.2"
         }
     }
@@ -95,7 +88,7 @@ final class SettingsWindowController: NSWindowController {
         window.contentViewController = NSHostingController(rootView: SettingsContent(nav: nav, actions: actions)
             .environment(store).environment(bindings).environment(sync))
         window.setFrame(NSRect(origin: .zero, size: SettingsMetrics.windowSize), display: false)
-        window.centerOnTestScreen()
+        window.center()
         // On screen: shown and not entirely covered (the window needn't be key).
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [nav] note in
@@ -195,7 +188,6 @@ struct SettingsContent: View {
                 case .profiles: ProfilesPane(nav: nav, actions: actions)
                 case .extensions: ExtensionsPane(actions: actions)
                 case .shortcuts: ShortcutsPane()
-                case .performance: PerformancePane(nav: nav, actions: actions)
                 case .advanced: AdvancedPane(actions: actions)
                 }
             }

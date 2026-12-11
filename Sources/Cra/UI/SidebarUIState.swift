@@ -50,15 +50,6 @@ final class SidebarUIState {
 
     var shareInsteadTabIDs: Set<UUID> = []
 
-    /// Tabs an MCP agent works in (MCPServer, MCPServer.linger after its last call): a face on the row.
-    var agentTabIDs: Set<UUID> = []
-
-    /// The agent tabs' cards (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
-    /// worked-in tab's agent by name (for the space's face tooltip). Fed by MCPServer.
-    var agentCards: [MCPAgentPresence.AgentCard] = []
-
-    var agentNames: [UUID: String] = [:]
-
     /// Recently audible tabs, held for 2 s after sound stops so the speaker stays steady.
     var audibleTabIDs: Set<UUID> = []
     /// The window's sidebar player (NowPlayingTrayView), fed by its BrowserManager.
@@ -92,14 +83,14 @@ final class SidebarUIState {
     /// Library per window and reopens it on the page last shown).
     var libraryPage: LibraryPage?
     var libraryOpenedFromHidden = false
-    @ObservationIgnored var lastLibraryPage: LibraryPage = .media
+    @ObservationIgnored var lastLibraryPage: LibraryPage = .easels
     /// A two-finger swipe pulling the Library in from the left of the first space, or back out
     /// (Arc 1.171): how much of it shows, 0 the space, 1 the Library, past 1 while it
     /// rubber-bands. nil when no such swipe is tracking or settling.
     @ObservationIgnored var libraryReveal: CGFloat? { didSet { for f in libraryRevealObservers { f() } } }
 
     /// The page the swipe brings in, the Library's width on it and the sidebar's own width.
-    @ObservationIgnored var libraryRevealPage: LibraryPage = .media
+    @ObservationIgnored var libraryRevealPage: LibraryPage = .easels
     @ObservationIgnored var libraryRevealWidth: CGFloat = 0
 
     @ObservationIgnored var libraryRevealBase: CGFloat = 0
@@ -202,7 +193,7 @@ extension SidebarUIState {
     func endSpaceSettle(_ generation: Int) {
         guard generation == settleGeneration, spaceSettling else { return }
         spaceSettling = false
-        HitchMonitor.mark("swipe-settled")
+        // Swipe settled.
     }
 
     /// Dia settles pages with a zero-bounce spring that picks up the release speed.
@@ -343,8 +334,6 @@ final class SidebarActions {
     var titleBarDoubleClick: () -> Void = {}
     /// Split view: make a pane the focused one (its toolbar acts on it).
     var focusPane: (UUID) -> Void = { _ in }
-    /// Reader's button (#1202): Reader over that tab's page, or off again (nil: the selected tab).
-    var toggleReader: (UUID?) -> Void = { _ in }
     /// Split view: close one pane (Arc: "Close this Split Pane").
     var closePane: (UUID) -> Void = { _ in }
     /// Split view: move a pane out into its own tab (Arc: "Separate Tab from Split").

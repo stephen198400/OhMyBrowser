@@ -57,7 +57,7 @@ enum SidebarExport {
         let panel = NSSavePanel()
         panel.title = "Export Spaces"
         panel.message = "Spaces, favorites and pinned tabs, as a bookmarks file any browser can import."
-        panel.nameFieldStringValue = "From Spaces \(Date().formatted(.iso8601.year().month().day())).html"
+        panel.nameFieldStringValue = "OhMyBrowser Spaces \(Date().formatted(.iso8601.year().month().day())).html"
         panel.allowedContentTypes = [.html]
         panel.canCreateDirectories = true
         let html = bookmarksHTML(store)

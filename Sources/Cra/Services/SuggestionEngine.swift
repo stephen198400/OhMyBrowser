@@ -74,9 +74,6 @@ final class SuggestionEngine {
     /// tabs, history and commands don't fill, so the bar keeps its height while you type.
     /// More rows than that scroll behind them (CraCore CommandBarRowWindow, #805).
     static let maxRows = CommandBarRowWindow.visibleRows
-    /// "Open in Safari's Engine" or "Open in Chromium" for the page in front, nil for no such command
-    /// (#1203; MainWindowController.safariEngineCommandTitle).
-    var safariEngineCommand: () -> String? = { nil }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry) {
         self.store = store
@@ -175,21 +172,12 @@ final class SuggestionEngine {
                 items.insert(contentsOf: searchSuggestions(query, after: items).prefix(Self.maxRows - at), at: at)
             }
         }
-        // Arc Max's ChatGPT in the Command Bar (#828): "Ask ChatGPT" for what is typed, third.
-        if ChatGPTCommandBar.offersAskRow(query: query, enabled: store.settings.chatGPTInCommandBar, looksLikeURL: Self.looksLikeURL(query)) {
-            let site = ChatGPTCommandBar.site
-            items.insert(Suggestion(id: "askChatGPT", kind: .search, title: query, subtitle: "", url: site.searchURL(query),
-                                    faviconKey: site.host, symbol: "magnifyingglass", trailing: ChatGPTCommandBar.ask, score: 0),
-                         at: ChatGPTCommandBar.askRowIndex(rowCount: items.count))
-        }
-        // Rows are scored without their subtitles; only the ones listed get them (#617). The bar holds
-        // Arc's MaxSuggestions and shows five, the rest a scroll away (#805).
+        let scope = TabSearchScope.isOffered(by: query) ? .tabs
+            : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords).map(CommandBarScope.site)
         result.items = items.prefix(CommandBarRowWindow.rows(store.settings)).map(finished)
         result.inlineCompletion = completion?.text
         result.completionRowID = completion?.candidateID
-        result.scope = TabSearchScope.isOffered(by: query) ? .tabs
-            : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
-                               sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
+        result.scope = scope
         return result
     }
 
@@ -248,7 +236,16 @@ final class SuggestionEngine {
     /// A row's text for scoring, prepared once per bar opening (CraCore CommandBarScore, #617).
     typealias Searchable = CommandBarScore.Key
 
+    private struct IndexFingerprint: Equatable {
+        var revision: Int
+        var archiveCount: Int
+        var historyCount: Int
+        var profile: UUID?
+        var incognito: Bool
+    }
+
     private struct SearchIndex {
+        var fingerprint: IndexFingerprint?
         var tabs: [(SidebarItem, Searchable)] = []
         var archive: [(ArchivedItem, Searchable)] = []
         var history: [(HistoryEntry, Searchable)] = []
@@ -356,28 +353,40 @@ final class SuggestionEngine {
     /// Which opening of the bar an index is for: one built for an earlier opening is dropped.
     private var indexGeneration = 0
 
+    private func currentFingerprint(profile: UUID?) -> IndexFingerprint {
+        IndexFingerprint(revision: store.revision, archiveCount: store.archive.count,
+                         historyCount: store.history.count, profile: profile, incognito: incognito)
+    }
+
     /// The bar opened: its rows are read now and their keys built off the main thread (on every core), so the
-    /// first keystroke finds the index ready (#617). A keystroke before it is ready builds it then, as before.
+    /// first keystroke finds the index ready (#617). Reuses the cached index when store state is unchanged.
     func prepareIndex() {
-        guard index == nil else { return }
-        let rows = indexRows(profile: profile(spaceShown: nil)), generation = indexGeneration, work = (text: rows.text, ids: rows.rowIDs)
+        let p = profile(spaceShown: nil)
+        let fp = currentFingerprint(profile: p)
+        if let index, index.fingerprint == fp { return }
+        index = nil
+        let rows = indexRows(profile: p), generation = indexGeneration, work = (text: rows.text, ids: rows.rowIDs)
         DispatchQueue.global(qos: .userInitiated).async {
             let keys = Self.rowKeys(work)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.indexGeneration == generation, self.index == nil else { return }
-                    self.index = Self.index(rows, keys: keys)
+                    var built = Self.index(rows, keys: keys)
+                    built.fingerprint = fp
+                    self.index = built
                 }
             }
         }
     }
 
-    /// Built when the bar opens (prepareIndex) or on its first keystroke, kept until it closes.
+    /// Built when the bar opens (prepareIndex) or on its first keystroke, reused across openings until data changes.
     private var searchIndex: SearchIndex {
-        if let index, index.profile == barProfile { return index }
+        let fp = currentFingerprint(profile: barProfile)
+        if let index, index.fingerprint == fp { return index }
         let rows = indexRows(profile: barProfile)
         // The keys (lowercasing, words, bytes, the host) are built on every core at once (#617).
-        let i = Self.index(rows, keys: Self.rowKeys((text: rows.text, ids: rows.rowIDs)))
+        var i = Self.index(rows, keys: Self.rowKeys((text: rows.text, ids: rows.rowIDs)))
+        i.fingerprint = fp
         index = i
         return i
     }
@@ -404,10 +413,9 @@ final class SuggestionEngine {
         indexGeneration &+= 1
     }
 
-    /// The command bar opened or closed: what it searches may have changed since.
+    /// The command bar opened or closed: keep the cached index if store state did not change.
     func resetIndex() {
         folderRows = nil
-        index = nil
         indexGeneration &+= 1
         enginesRead = nil
         remote.reset()
@@ -640,16 +648,6 @@ final class SuggestionEngine {
                 let id = NewDocumentApp.commandID
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: doc.commandName, subtitle: "Command",
                                        url: nil, faviconKey: nil, symbol: "doc.badge.plus", trailing: nil, score: s),
-                            store.ranking.commandUsage[id] ?? 0))
-            }
-        }
-        // Either engine for the page in front (#1203): the Site Control Center's Safari's Engine switch.
-        if let title = safariEngineCommand() {
-            let s = nameScore(title, triggers: SafariEngineCommand.triggers)
-            if s > 0 {
-                let id = SafariEngineCommand.id
-                out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Command",
-                                       url: nil, faviconKey: nil, symbol: "safari", trailing: nil, score: s),
                             store.ranking.commandUsage[id] ?? 0))
             }
         }

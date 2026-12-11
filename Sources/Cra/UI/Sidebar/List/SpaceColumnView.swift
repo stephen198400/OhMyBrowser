@@ -1050,8 +1050,6 @@ final class FavoritesGridView: NSView {
             draggingID = ui.draggingID
             guard let space = store.space(spaceID) else { return }
             palette = space.theme.palette
-            let agents = ui.agentTabIDs
-            let agentMark = MCPServer.shared.sidebarMark
             // Arc (4 Nov): with the URL field in the sidebar, the pins leave it for this grid.
             if !store.settings.showToolbar, !store.isIncognito(space: spaceID) {
                 let ext = ExtensionStore.shared
@@ -1099,8 +1097,7 @@ final class FavoritesGridView: NSView {
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           logoOutline: logoOutline, peek: peek,
-                                                          agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
-                                                          agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
+                                                          keyRing: ui.keyRing == .item(item.id),
                                                           badge: FavoriteBadge.badge(
                                                             pages: panes.compactMap { p in p.tab.map { (url: $0.url, title: $0.savedTitle) } },
                                                             offHosts: store.settings.favoriteBadgeOffHosts ?? [],
@@ -1754,12 +1751,6 @@ struct FavoriteTileModel: Equatable {
         /// A one-colour glyph that would vanish into the badge's fill is drawn in the other tone.
         var flip: Bool
     }
-    /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
-    /// (MCPAgentPresence.tileShowsFace).
-    var agent = false
-    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
-    /// around the row, Discussion #1227) or a rim in Dia's gradient (Tinted row).
-    var agentMark: MCPAgentPresence.SidebarMark = .none
     /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
     var keyRing = false
     /// Arc's Top App badging: Gmail, X, WhatsApp or Messenger counts something unread in its title (FavoriteBadge).
@@ -1903,32 +1894,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private var badgeConfigured = false
     /// Scenarios (cra://debug?favoriteBadgeHost=127.0.0.1:gmail): a test page's host counted as one of Arc's apps.
     static var badgeHostsForScenarios: [String: FavoriteBadge.App] = [:]
-    /// The face of an agent at work in the favorite's tab, made the first time one is.
-    private var agentFace: AgentFaceView?
-    /// Mark in the sidebar ▸ Glow around the row: a glow round the tile while an agent works there (Discussion #1227).
-    private var agentGlow: AgentRowGlowLayer?
-
-    private func syncAgentGlow(_ on: Bool) {
-        if on, agentGlow == nil {
-            // Under the tile's own layers: its fill covers the glow's middle.
-            let glow = AgentRowGlowLayer()
-            glow.zPosition = -1
-            layer?.insertSublayer(glow, at: 0)
-            agentGlow = glow
-        }
-        if !on, let glow = agentGlow {
-            glow.removeFromSuperlayer()
-            agentGlow = nil
-        }
-        if on { needsLayout = true }
-    }
-
-    /// Scenarios (cra://debug?favoriteAgentFaces=): the tile's mark besides the face, " mark=glow", " mark=rim" or "".
-    var agentMarkReadout: String {
-        if agentGlow != nil { return " mark=glow" + (clipsToBounds ? " clipped" : "") }
-        if model?.agent == true, model?.agentMark == .tint, !rim.isHidden { return " mark=rim" }
-        return ""
-    }
     /// Live Calendar's Show Time to Next Meeting ("12m", "Now") at the tile's top right.
     private let countdown = CATextLayer()
     nonisolated(unsafe) private var calendarObserver: NSObjectProtocol?
@@ -1991,18 +1956,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f icon=%d clipped=%d", f.minX, f.minY, f.width, f.height,
                       f.maxX - bounds.maxX, b.hasIcon ? 1 : 0, clipped ? 1 : 0)
     }
-    /// Scenarios (cra://debug?favoriteAgentFaces=): the agent's face in the tile, how far in from the bottom right, whether
-    /// it keeps clear of the icons, and what a click on it reaches; nil while the tile wears none.
-    var agentFaceReadout: String? {
-        guard let f = agentFace, !f.isHidden, let root = window?.contentView else { return nil }
-        let r = f.frame
-        let clear = favicons.allSatisfy { !$0.frame.intersects(r) }
-        let at = convert(NSPoint(x: r.midX, y: r.midY), to: nil)
-        let hit = root.hitTest(root.superview?.convert(at, from: nil) ?? at)
-        let reached = hit === self ? "tile" : hit === f ? "face" : hit.map { String(describing: type(of: $0)) } ?? "none"
-        return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f,%.0f clear=%d hit=%@", r.minX, r.minY, r.width, r.height,
-                      bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached) + agentMarkReadout
-    }
+    var agentFaceReadout: String? { nil }
 
     /// Arc fades the dot from where it is now to on or off: opacity, 0.3 s, ease-out (FavoriteBadge.fadeDuration).
     private func showBadge(_ shown: Bool, animated: Bool) {
@@ -2151,49 +2105,25 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.colors = arcRim.colors.map { NSColor(hex: $0).cgColor }
             rim.opacity = Float(arcRim.opacity)
         }
-        // Mark in the sidebar ▸ Tinted row: an agent at work gives the tile a rim in Dia's gradient (Discussion #1123).
-        let agentRim = m.agent && m.agentMark == .tint
-        if agentRim {
-            let dia = AgentMarkColors.dia
-            rim.colors = dia + [dia[0]]
-            rim.opacity = 0.9
-        }
-        rim.isHidden = !m.selected && !agentRim
+        rim.isHidden = !m.selected
         // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped.
         let shadow = FavoriteTileShadow.arc(selected: m.selected)
         shadowCaster.isHidden = shadow == nil
         shadowCaster.shadowOpacity = Float(shadow?.opacity ?? 0)
         shadowCaster.shadowRadius = shadow?.radius ?? 0
         shadowCaster.shadowOffset = CGSize(width: 0, height: (shadow?.offsetDown ?? 0) * (shadowCaster.contentsAreFlipped() ? 1 : -1))
-        // It falls past the tile's edges, so the open tile doesn't clip (its contents stay inside it); the others keep
-        // their clipping. While a Peek badge is on (or leaving), the badge puts this back when it goes.
-        // The glow falls past the tile's edges too (Discussion #1227).
-        let glows = m.agent && m.agentMark == .glow
-        if peekBadge != nil || clipsWithoutBadge != nil { clipsWithoutBadge = shadow == nil && !glows } else { clipsToBounds = shadow == nil && !glows }
-        syncAgentGlow(glows)
+        if peekBadge != nil || clipsWithoutBadge != nil { clipsWithoutBadge = shadow == nil } else { clipsToBounds = shadow == nil }
         var faviconColors = colors
         faviconColors.isDark = dark
         for (f, c) in zip(favicons, m.cells) { f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors) }
         unreadDot.isHidden = !(m.unread && !m.selected)
         unreadDot.backgroundColor = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.6).cgColor
-        let ink = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.7)
-        // An agent at work in it: the face its row would wear, in the tile's ink. A row's face makes way for its × on
-        // hover; a tile has no ×, so its face stays.
-        if m.agent, agentFace == nil {
-            let face = AgentFaceView(side: MCPAgentPresence.tileFaceSide, ownsPointer: false)
-            addSubview(face)
-            agentFace = face
-        }
-        agentFace?.isHidden = !m.agent
-        // The agent's face takes the same corner while an agent works in the favorite.
-        // A dot fading out keeps its colour.
         if let app = m.badge {
             badgeHex = FavoriteBadge.color(app, dark: dark)
             badgeDot.backgroundColor = NSColor(hex: badgeHex).cgColor
         }
-        showBadge(m.badge != nil && !m.agent, animated: badgeConfigured)
+        showBadge(m.badge != nil, animated: badgeConfigured)
         badgeConfigured = true
-        if m.agent { agentFace?.show(fill: m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)) }
         showPeekBadge(m.peek, dark: palette.isDark, colors: colors)
         if m.focus != (focusRing != nil) {
             if m.focus {
@@ -2266,9 +2196,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         badgeRoom.isHidden = peekBadge == nil
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
         badgeDot.frame = FavoriteBadge.frame(tile: bounds.size)
-        // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
-        agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
-        agentGlow?.place(around: bounds, radius: FavoriteTileMetrics.corner)
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()

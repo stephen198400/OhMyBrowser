@@ -349,11 +349,11 @@ struct LibrarySwipeContentTests {
         #expect(LibrarySwipe.pages(incognito: false, blank: false) == .spacesAndLibrary)
         #expect(LibrarySwipe.pages(incognito: true, blank: false) == .libraryOnly)
         #expect(LibrarySwipe.pages(incognito: false, blank: true) == .none)
-        #expect(LibraryPage.offered(incognito: true) == [.media, .easels])
+        #expect(LibraryPage.offered(incognito: true) == [.easels])
         #expect(LibraryPage.offered(incognito: false) == LibraryPage.allCases.filter { $0 != .downloads })
         #expect(LibraryPage.shown(.easels, incognito: true) == .easels)
-        #expect(LibraryPage.shown(.spaces, incognito: true) == .media)
-        #expect(LibraryPage.shown(.archive, incognito: true) == .media)
+        #expect(LibraryPage.shown(.spaces, incognito: true) == .easels)
+        #expect(LibraryPage.shown(.archive, incognito: true) == .easels)
         #expect(LibraryPage.shown(.archive, incognito: false) == .archive)
     }
 

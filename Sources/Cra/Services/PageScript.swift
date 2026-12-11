@@ -34,47 +34,7 @@ enum PageScript {
     static let world = "cra"
     private static let channel = "c" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 
-    /// The page's world in WebKit: the media session wrapper.
-    ///
-    /// It also keeps the last media elements the page told to play, weakly: Spotify plays its track from an element
-    /// it never adds to the page, beside a muted clip that loops in it, so the player could only read the clip. Asked
-    /// `media?`, it answers the clocks of those that are outside the document, newest first (`NowPlayingMedia`), and
-    /// `seek:<index>:<by>:<to>` moves one of them, as the player's bar and skips move an element in the page.
-    static let mediaSessionWrapper = """
-    (() => {
-      const proto = window.MediaSession?.prototype, set = proto?.setActionHandler;
-      const handlers = {};
-      if (set) Object.defineProperty(proto, 'setActionHandler', { configurable: true, writable: true,
-        value: { setActionHandler(action, handler) {
-          if (handler) handlers[action] = handler; else delete handlers[action];
-          return set.call(this, action, handler);
-        } }.setActionHandler });
-      const media = window.HTMLMediaElement?.prototype, play = media?.play, played = [];
-      if (play && window.WeakRef) Object.defineProperty(media, 'play', { configurable: true, writable: true,
-        value: { play() {
-          const kept = played.filter(r => { const m = r.deref(); return m && m !== this; });
-          kept.push(new WeakRef(this));
-          played.splice(0, played.length, ...kept.slice(-16));
-          return play.apply(this, arguments);
-        } }.play });
-      const outside = () => played.map(r => r.deref()).filter(m => m && !m.isConnected).reverse();
-      const clock = m => ({ paused: m.paused, ended: m.ended, muted: m.muted, volume: m.volume, currentTime: m.currentTime,
-        duration: isFinite(m.duration) ? m.duration : m.duration === Infinity ? -1 : null, playbackRate: m.playbackRate });
-      addEventListener('\(channel)', e => {
-        const d = e.detail;
-        if (d === '?') return dispatchEvent(new CustomEvent('\(channel)r', { detail: Object.keys(handlers).join(',') }));
-        if (d === 'media?') return dispatchEvent(new CustomEvent('\(channel)m', { detail: JSON.stringify(outside().map(clock)) }));
-        if (typeof d === 'string' && d.startsWith('seek:')) {
-          const [, i, by, to] = d.split(':'), m = outside()[Number(i)];
-          if (m) m.currentTime = Math.max(0, Math.min(isFinite(m.duration) ? m.duration : Infinity, to === 'null' ? m.currentTime + Number(by) : Number(to)));
-          return;
-        }
-        try { handlers[d]?.({ action: d }); } catch {}
-      });
-    })();
-    """
-
-    /// Attaching a shadow root to an existing host does not mutate its document. Watch open
+    /// Watch open shadow roots for playing videos.
     /// shadow roots with lightweight 'playing' and 'timeupdate' capture listeners and notify the
     /// isolated world only when a video actually plays inside one, on the page: 'timeupdate' sees
     /// one that started playing while its host was off the page.
@@ -109,19 +69,8 @@ enum PageScript {
     })();
     """
 
-    /// Both engines notify the isolated world of open shadow roots, Widevine requests and
-    /// Widevine failures. CRA_WIDEVINE_KEY_SYSTEMS=<prefix,prefix> watches more key systems
-    /// (a scenario's Clear Key) and CRA_WIDEVINE_ANSWER_MS shortens the wait for a licence.
-    static let mainWorld: String = {
-        let env = ProcessInfo.processInfo.environment
-        let extra = (env["CRA_WIDEVINE_KEY_SYSTEMS"] ?? "").split(separator: ",").map(String.init)
-        let wait = env["CRA_WIDEVINE_ANSWER_MS"].flatMap(Int.init) ?? WidevineSignal.answerWithin
-        return videoShadowRoots + "\n" + WidevineSignal.pageWorld(channel: channel, keySystems: WidevineSignal.failingKeySystems + extra, answerWithin: wait)
-    }()
-
-    /// Asked in Cra's isolated world of a mixed site's Chromium page, and left waiting: it answers
-    /// with the page's address the next time the page asks for Widevine, in any frame.
-    static let protectedVideoRequest = WidevineSignal.nextRequest
+    /// Watch open shadow roots for playing videos (PiP / media tracking). No Widevine/WebKit hook.
+    static let mainWorld: String = videoShadowRoots
 
     /// Keep the same style in documents where Chromium disallows content extensions.
     static let scrollbar: String = {
@@ -149,12 +98,7 @@ enum PageScript {
         """
     }()
 
-    /// Asked in Cra's isolated world of a Chromium page whose site may move, and left waiting: it
-    /// answers with the page's address when Widevine fails there, in any frame.
-    static let widevineFailure = WidevineSignal.nextFailure
-
     /// In each frame the video elements that actually started playing report to this page's top
-    /// frame. The isolated world's per-launch channel carries only a boolean, including for muted video.
     static let videoPlayback = """
     (() => {
       if (window.__craVideo) return;
@@ -365,38 +309,16 @@ enum PageScript {
     })();
     """
 
-    /// Cra's isolated world.
+    /// Cra's isolated world (Chromium-only: no Widevine/WebKit hooks, no PerformanceObserver).
     static let isolatedWorld = videoPlayback + "\n" + """
     (() => {
       if (window.__cra) return;
-      const cra = window.__cra = { typed: new Map(), volume: 1, handlers: [] };
+      const cra = window.__cra = { typed: new Map(), volume: 1 };
       addEventListener('play', e => { if (cra.volume < 1 && e.target instanceof HTMLMediaElement) e.target.volume = cra.volume; }, true);
       addEventListener('input', e => {
         const t = e.isTrusted && e.composedPath()[0];
         if (t instanceof Element) cra.typed.set(t, location.href);
       }, true);
-      addEventListener('\(channel)r', e => { cra.handlers = String(e.detail || '').split(',').filter(Boolean); });
-      \(WidevineSignal.isolatedWorld(channel: channel))
-      cra.send = action => dispatchEvent(new CustomEvent('\(channel)', { detail: action }));
-      cra.query = () => (cra.send('?'), cra.handlers);
-      // What plays outside the document, from the page world's wrapper (Safari's engine only; none in Chromium):
-      // clocks, -1 a live length and null an unknown one, as NowPlayingMedia reads an element.
-      addEventListener('\(channel)m', e => {
-        try { cra.outsideMedia = JSON.parse(e.detail).map(c => ({ ...c, duration: c.duration === -1 ? Infinity : c.duration ?? NaN })); }
-        catch { cra.outsideMedia = []; }
-      });
-      cra.outside = () => (cra.outsideMedia = [], cra.send('media?'), cra.outsideMedia);
-      cra.seekOutside = (i, by, to) => cra.send('seek:' + i + ':' + by + ':' + to);
-      if (window.top === window) try {
-        const lt = cra.lt = { n: 0, t: 0, d: [] };
-        new PerformanceObserver(list => {
-          for (const e of list.getEntries()) { lt.n++; lt.t += e.duration; if (lt.d.length < 100) lt.d.push(Math.round(e.duration)); }
-        }).observe({ type: 'longtask' });
-        const lf = cra.lf = { n: 0, max: 0 };
-        new PerformanceObserver(list => {
-          for (const e of list.getEntries()) { lf.n++; if (e.duration > lf.max) lf.max = Math.round(e.duration); }
-        }).observe({ type: 'long-animation-frame' });
-      } catch {}
     })();
     """
 }

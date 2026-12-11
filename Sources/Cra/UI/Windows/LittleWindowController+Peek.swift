@@ -107,7 +107,6 @@ extension LittleWindowController {
     func parkPeek() {
         guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
         isParked = true
-        closeCapture()
         openingPeek = false
         transition?.remove()
         transition = nil
@@ -172,7 +171,6 @@ extension LittleWindowController {
     func dropPeek() {
         guard isPeek, let window, !closingPeek else { return }
         closingPeek = true
-        closeCapture()
         transition?.remove()
         transition = nil
         guard windowShouldClose(window) else { return }
@@ -194,7 +192,6 @@ extension LittleWindowController {
         guard let window, let parent = peekParent, let pw = parent.window else { finish(); return }
         let neverShown = openingPeek && transition == nil
         closingPeek = true
-        closeCapture()
         // A swipe let go far enough (#944): the card closes from where the swipe left it, its picture staying
         // there until the close's own is up.
         var swiped: (transition: PeekTransition, moment: PeekLayout.Moment)?

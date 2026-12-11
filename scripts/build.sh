@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds From.app into build/From.app.
+# Builds OhMyBrowser.app into build/OhMyBrowser.app.
 #   scripts/build.sh            release build, ad-hoc signed
 #   scripts/build.sh debug      debug build
 #   CRA_SIGN_IDENTITY="Developer ID Application: …" scripts/build.sh
@@ -7,12 +7,12 @@
 #   CRA_PROVISIONING_PROFILE=<path> (with CRA_SIGN_IDENTITY)
 #                               adds the passkey entitlements the profile grants
 #   CRA_INSTALL_DIR=<dir> scripts/build.sh
-#                               also copies the app to <dir>/From.app
+#                               also copies the app to <dir>/OhMyBrowser.app
 #   CRA_ALL_LOCALES=1           keeps all of Chromium's languages (default: English and Chinese)
 #   CRA_KEEP_SYMBOLS=1          leaves the release binary unstripped
 #   CRA_ARCH=x86_64 scripts/build.sh
 #                               builds for the other CPU (arm64 or x86_64) into
-#                               build/<arch>/From.app, with that CPU's engine in
+#                               build/<arch>/OhMyBrowser.app, with that CPU's engine in
 #                               vendor/engine-<arch> and SwiftPM's files in build/swiftpm-<arch>
 # Cra runs on Chrome's own framework with Cra's layer (docs/chromium-engine.md), the engine
 # scripts/fetch-engine.sh downloads into vendor/engine (vendor/engine-<arch> for the other CPU).
@@ -21,9 +21,9 @@
 #   CRA_ENGINE=cef scripts/build.sh
 #                               builds on CEF (vendor/cef, scripts/fetch-cef.sh), as before the switch
 #   CRA_ENGINE_TEST=1           a test app of its own (dk.kildahl.cra.engine, executable CraEngine,
-#                               build/engine/From.app) that never meets an installed Cra
+#                               build/engine/OhMyBrowser.app) that never meets an installed Cra
 # Dev builds are version 0.0.0-dev and stay unregistered with LaunchServices, so
-# opening From (or a from:// link) always picks the installed release.
+# opening OhMyBrowser (or a from:// link) always picks the installed release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -32,7 +32,7 @@ VERSION="${CRA_VERSION:-0.0.0-dev}"
 BUILD_NUMBER="${CRA_BUILD:-$(date +%Y%m%d%H%M)}"
 
 # The host CPU keeps the usual paths; the other one gets its own engine, SwiftPM folder and
-# app, so building it never replaces vendor/engine (worktrees share it) or build/From.app.
+# app, so building it never replaces vendor/engine (worktrees share it) or build/OhMyBrowser.app.
 # scripts/release.sh finds the app with the same rule.
 ARCH="${CRA_ARCH:-$(uname -m)}"
 case "$ARCH" in
@@ -42,16 +42,16 @@ case "$ARCH" in
 esac
 if [ "$ARCH" = "$(uname -m)" ]; then
   CEF_DIR=vendor/cef
-  FINAL_APP="$ROOT/build/From.app"
+  FINAL_APP="$ROOT/build/OhMyBrowser.app"
   SWIFT_ARGS=(-c "$CONFIG")
 else
   CEF_DIR="vendor/cef-$ARCH"
-  FINAL_APP="$ROOT/build/$ARCH/From.app"
+  FINAL_APP="$ROOT/build/$ARCH/OhMyBrowser.app"
   SWIFT_ARGS=(-c "$CONFIG" --arch "$ARCH" --scratch-path "$ROOT/build/swiftpm-$ARCH")
   export CRA_CEF_DIR="$ROOT/$CEF_DIR"  # read by Package.swift
 fi
 ENGINE="${CRA_ENGINE:-chromium}"
-EXE=From
+EXE=OhMyBrowser
 if [ "$ENGINE" = chromium ]; then
   ENGINE_CPU=$([ "$ARCH" = x86_64 ] && echo x64 || echo arm64)
   if [ -n "${CRA_ENGINE_OUT:-}" ]; then
@@ -66,7 +66,7 @@ if [ "$ENGINE" = chromium ]; then
   # Its own SwiftPM folder: Package.swift differs between the engines.
   SWIFT_ARGS=(-c "$CONFIG" --arch "$ARCH" --scratch-path "$ROOT/build/swiftpm-engine-$ARCH")
   if [ "${CRA_ENGINE_TEST:-}" = 1 ]; then
-    FINAL_APP="$ROOT/build/engine$([ "$ARCH" = "$(uname -m)" ] || echo "-$ARCH")/From.app"
+    FINAL_APP="$ROOT/build/engine$([ "$ARCH" = "$(uname -m)" ] || echo "-$ARCH")/OhMyBrowser.app"
     EXE=CraEngine
   fi
 else
@@ -94,14 +94,14 @@ BIN="$(swift_bin_path "${SWIFT_ARGS[@]}")"
 
 clone_tree() { cp -cRp "$1" "$2" 2>/dev/null || ditto "$1" "$2"; }
 
-# Stage the bundle, then sync it into place so the existing From.app directory
+# Stage the bundle, then sync it into place so the existing OhMyBrowser.app directory
 # keeps its identity (LaunchServices otherwise launches duplicate instances).
 STAGE="$(mktemp -d /tmp/cra-stage.XXXXXX)"
-APP="$STAGE/From.app"
+APP="$STAGE/OhMyBrowser.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 
 cp "$BIN/Cra" "$APP/Contents/MacOS/$EXE"
-[ "$CONFIG" = release ] && [ -z "${CRA_KEEP_SYMBOLS:-}" ] && strip -x "$APP/Contents/MacOS/$EXE"
+[ "$CONFIG" = release ] && [ -z "${CRA_KEEP_SYMBOLS:-}" ] && strip -S -x "$APP/Contents/MacOS/$EXE"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/Info.plist > "$APP/Contents/Info.plist"
 # CRA_BUNDLE_ID builds under another identifier: a test build signed with one's own team and
 # a provisioning profile for it (docs/release.md, "iCloud sync"). The data folder stays Cra's,
@@ -120,14 +120,11 @@ if [ "$EXE" = CraEngine ]; then
 fi
 echo -n "APPL????" > "$APP/Contents/PkgInfo"
 [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# The AppleScript dictionary (Arc's, same terms and codes: Info.plist OSAScriptingDefinition).
-cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
+# AppleScript dictionary removed.
 [ -d resources/web ] && cp -R resources/web "$APP/Contents/Resources/web"
 [ -d resources/brand ] && cp -R resources/brand "$APP/Contents/Resources/brand"
 [ -d resources/blocklist ] && cp -R resources/blocklist "$APP/Contents/Resources/blocklist"
-[ -d resources/app-icons ] && cp -R resources/app-icons "$APP/Contents/Resources/app-icons"
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
-[ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 
 IDENTITY="${CRA_SIGN_IDENTITY:--}"
 REUSE_FW=0
@@ -141,7 +138,7 @@ if [ "$ENGINE" = chromium ]; then
   for helper in "$APP/Contents/Frameworks/$FW_NAME.framework/Versions/"*/Helpers/*.app; do
     if [ -f "$helper/Contents/Resources/app.icns" ]; then
       cp resources/AppIcon.icns "$helper/Contents/Resources/app.icns"
-      /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName From" "$helper/Contents/Info.plist"
+      /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OhMyBrowser" "$helper/Contents/Info.plist"
     fi
     rm -f "$helper/Contents/Resources/Assets.car"
     /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$helper/Contents/Info.plist" 2>/dev/null || true
@@ -167,9 +164,9 @@ rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$APP
 [ "$ENGINE" = chromium ] || for entry in "|" " (Alerts)|.alerts" " (GPU)|.gpu" " (Plugin)|.plugin" " (Renderer)|.renderer"; do
   NAME_SUFFIX="${entry%%|*}"
   PLIST_SUFFIX="${entry#*|}"
-  HELPER="$APP/Contents/Frameworks/From Helper${NAME_SUFFIX}.app"
+  HELPER="$APP/Contents/Frameworks/OhMyBrowser Helper${NAME_SUFFIX}.app"
   mkdir -p "$HELPER/Contents/MacOS"
-  cp "$BIN/CraHelper" "$HELPER/Contents/MacOS/From Helper${NAME_SUFFIX}"
+  cp "$BIN/CraHelper" "$HELPER/Contents/MacOS/OhMyBrowser Helper${NAME_SUFFIX}"
   sed -e "s/__NAME_SUFFIX__/${NAME_SUFFIX}/g" -e "s/__PLIST_SUFFIX__/${PLIST_SUFFIX}/g" \
       -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
       resources/Helper-Info.plist > "$HELPER/Contents/Info.plist"
@@ -179,20 +176,13 @@ rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$APP
   if [ "$NAME_SUFFIX" = " (Alerts)" ]; then
     mkdir -p "$HELPER/Contents/Resources"
     cp resources/AppIcon.icns "$HELPER/Contents/Resources/AppIcon.icns"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName From" -c "Add :CFBundleIconFile string AppIcon" \
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OhMyBrowser" -c "Add :CFBundleIconFile string AppIcon" \
       -c "Add :NSUserNotificationAlertStyle string alert" "$HELPER/Contents/Info.plist"
   fi
 done
 
-# The Dock tile plug-in (Info.plist NSDockTilePlugIn), a SwiftPM dynamic library in a bundle.
-DOCK_TILE="$APP/Contents/PlugIns/CraDockTile.docktileplugin"
-mkdir -p "$DOCK_TILE/Contents/MacOS"
-cp "$BIN/libCraDockTile.dylib" "$DOCK_TILE/Contents/MacOS/CraDockTile"
-sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/DockTile-Info.plist > "$DOCK_TILE/Contents/Info.plist"
-
 # Every executable must run on the CPU this build is for (Sparkle ships universal).
 for exe in "$APP/Contents/MacOS/$EXE" "$APP"/Contents/Frameworks/*.app/Contents/MacOS/* \
-           "$DOCK_TILE/Contents/MacOS/CraDockTile" \
            "$APP/Contents/Frameworks/$FW_NAME.framework/$FW_NAME" \
            "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"; do
   [ -e "$exe" ] || continue
@@ -201,9 +191,9 @@ done
 # Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
 CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
-scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$DOCK_TILE/Contents/MacOS/CraDockTile"
+scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE"
 # No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
-scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$DOCK_TILE/Contents/MacOS/CraDockTile"
+scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE"
 
 # SwiftPM links Cra's own binaries with an rpath into the toolchain that built them
 # (/Applications/Xcode….app/…/usr/lib/swift-6.2/macosx, for back-deployed Swift libraries Cra doesn't load).
@@ -211,13 +201,13 @@ scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$DOCK_TILE/Contents/Ma
 # macOS's malware check could fail on a Mac without that Xcode (GitHub #720, 0.1.54 for Intel). It goes before
 # signing; nothing in the bundle may point outside it and the system after that.
 scripts/check-load-paths.sh --strip "$APP/Contents/MacOS/$EXE" \
-  "$APP"/Contents/Frameworks/*.app/Contents/MacOS/* "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$APP"/Contents/Frameworks/*.app/Contents/MacOS/*
 scripts/check-load-paths.sh "$APP"
 
 # Helpers link the framework at launch (Sources/CraHelper/main.cc says why: ~12 MB less in each
 # page, GPU and utility process). The path has to resolve inside the bundle or no page starts.
 if [ "$ENGINE" = cef ]; then
-HELPER_EXE="$APP/Contents/Frameworks/From Helper.app/Contents/MacOS/From Helper"
+HELPER_EXE="$APP/Contents/Frameworks/OhMyBrowser Helper.app/Contents/MacOS/OhMyBrowser Helper"
 FW_LINK="$(otool -L "$HELPER_EXE" | grep -o '@executable_path/.*Chromium Embedded Framework' || true)"
 [ -n "$FW_LINK" ] && [ -f "$(dirname "$HELPER_EXE")/${FW_LINK#@executable_path/}" ] ||
   { echo "Cra Helper doesn't link the framework at launch (${FW_LINK:-no load command})" >&2; exit 1; }
@@ -286,7 +276,6 @@ if [ "$REUSE_SPARKLE" = 0 ]; then
   sign_bg "$SPARKLE/Versions/B/Updater.app"
 fi
 for h in "$APP"/Contents/Frameworks/*.app; do if [ -e "$h" ]; then sign_bg "$h" "$ROOT/resources/CraHelper.entitlements"; fi; done
-sign_bg "$DOCK_TILE"
 sign_wait
 # Wave 2: enclosing frameworks (after their inner dylibs/helpers are signed).
 if [ "$REUSE_FW" = 0 ]; then sign_bg "$FW"; fi
@@ -348,7 +337,7 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
     fi
     $PB -c "Add :NSUbiquitousContainers dict" -c "Add :NSUbiquitousContainers:$CONTAINER dict" \
         -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerIsDocumentScopePublic bool true" \
-        -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerName string From" \
+        -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerName string OhMyBrowser" \
         -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerSupportedFolderLevels string Any" "$APP/Contents/Info.plist"
   else
     echo "Note: the provisioning profile grants no iCloud container; iCloud sync stays off" >&2
@@ -391,7 +380,7 @@ echo "Built $FINAL_APP"
 # Optional copy outside ~/Documents (an app that runs from Documents makes macOS ask
 # for folder access and blocks the main thread until answered).
 if [ -n "${CRA_INSTALL_DIR:-}" ]; then
-  INSTALL_APP="$CRA_INSTALL_DIR/From.app"
+  INSTALL_APP="$CRA_INSTALL_DIR/OhMyBrowser.app"
   mkdir -p "$CRA_INSTALL_DIR"
   rsync -a --delete "$FINAL_APP/" "$INSTALL_APP/"
   "$LSREGISTER" -u "$INSTALL_APP" >/dev/null 2>&1 || true

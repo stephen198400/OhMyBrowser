@@ -18,7 +18,7 @@ struct BrandMark: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
-                .accessibilityLabel("From")
+                .accessibilityLabel("OhMyBrowser")
         }
     }
 }

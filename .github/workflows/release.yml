@@ -101,7 +101,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: Cra-${{ env.CRA_VERSION }}-${{ matrix.arch }}
+          name: OhMyBrowser-${{ env.CRA_VERSION }}-${{ matrix.arch }}
           path: build/dist/*
 
   publish:
@@ -120,23 +120,23 @@ jobs:
       - name: Collect artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: Cra-*
+          pattern: OhMyBrowser-*
           path: dist
           merge-multiple: true
 
       - name: Checksums for both CPUs
         run: |
           cd dist
-          for f in Cra.dmg Cra.zip Cra-Intel.dmg Cra-Intel.zip; do
+          for f in OhMyBrowser.dmg OhMyBrowser.zip OhMyBrowser-Intel.dmg OhMyBrowser-Intel.zip; do
             [ -f "$f" ] || { echo "Missing $f" >&2; exit 1; }
           done
-          sha256sum Cra*.zip Cra*.dmg > SHA256SUMS.txt
+          sha256sum OhMyBrowser*.zip OhMyBrowser*.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: Cra-${{ env.CRA_VERSION }}
+          name: OhMyBrowser-${{ env.CRA_VERSION }}
           path: dist/*
 
       - name: Publish GitHub release
@@ -146,14 +146,14 @@ jobs:
           SIGNED: ${{ needs.build.outputs.signed == 'true' }}
         run: |
           NOTES="$RUNNER_TEMP/notes.md"
-          echo "Cra ${CRA_VERSION} for macOS 14 and later, on Apple silicon and Intel." > "$NOTES"
+          echo "OhMyBrowser ${CRA_VERSION} for macOS 14 and later, on Apple silicon and Intel." > "$NOTES"
           echo >> "$NOTES"
           # Unsigned builds stay regular releases: releases/latest (the website and
           # scripts/install.sh) skips pre-releases.
           if [ "$SIGNED" = "true" ]; then
-            echo "Download \`Cra.dmg\` (Apple silicon) or \`Cra-Intel.dmg\` (Intel) below, open it and drag Cra to Applications." >> "$NOTES"
+            echo "Download \`OhMyBrowser.dmg\` (Apple silicon) or \`OhMyBrowser-Intel.dmg\` (Intel) below, open it and drag OhMyBrowser to Applications." >> "$NOTES"
           else
             cat .github/release-notes-unsigned.md >> "$NOTES"
           fi
           gh release create "${{ github.ref_name }}" dist/* \
-            --title "Cra ${CRA_VERSION}" --notes-file "$NOTES" --verify-tag
+            --title "OhMyBrowser ${CRA_VERSION}" --notes-file "$NOTES" --verify-tag

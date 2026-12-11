@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "From scrollbars",
+  "name": "OhMyBrowser scrollbars",
   "version": "1.0",
   "content_scripts": [
     {

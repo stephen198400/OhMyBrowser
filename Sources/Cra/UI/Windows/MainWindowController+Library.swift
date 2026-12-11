@@ -451,7 +451,6 @@ extension MainWindowController {
                         return nil
                     }
                     self.swipeAxis = .horizontal
-                    HitchMonitor.mark("swipe-begin")
                     self.beginSpaceSwipe()
                     self.trackSpaceSwipe(by: self.swipeX, at: event.timestamp)
                     return nil
@@ -1354,7 +1353,6 @@ extension MainWindowController {
 
     private func endSpaceSwipe() {
         liftNewSpacePull()
-        HitchMonitor.mark("swipe-lift")
         swipeTracking = false
         // The legacy knob the swipe hid comes back once the pages settle, whoever ended the swipe (#1319).
         showListKnobs(after: ListKnobGate.shownAfterScroll)

@@ -5,7 +5,7 @@
 #   scripts/release.sh --version 2.0.0 [--build-number N] [--notes notes.html]
 #                      [--skip-notarization] [--publish]
 # Without --publish nothing leaves the Mac: the update sits in build/dist/update/
-# (From-<version>-<build>.zip and appcast.xml), the first-install DMG in build/dist/.
+# (OhMyBrowser-<version>-<build>.zip and appcast.xml), the first-install DMG in build/dist/.
 # --publish uploads the archive, then the appcast, to the R2 bucket behind SUFeedURL
 # (resources/Info.plist), checks both are publicly reachable and keeps the newest
 # RETAIN_VERSIONS archives. Installed copies then update within 8 hours.
@@ -125,10 +125,10 @@ rm -rf build/dist
 UPDATE_DIR=build/dist/update
 UPDATE_APP=""
 for ARCH in $ARCHS; do
-  log "Building From $VERSION ($BUILD_NUMBER) for $ARCH"
+  log "Building OhMyBrowser $VERSION ($BUILD_NUMBER) for $ARCH"
   CRA_ARCH="$ARCH" scripts/build.sh release
-  # build.sh's rule: the host CPU builds build/From.app, the other one build/<arch>/From.app.
-  if [ "$ARCH" = "$(uname -m)" ]; then APP="build/From.app"; else APP="build/$ARCH/From.app"; fi
+  # build.sh's rule: the host CPU builds build/OhMyBrowser.app, the other one build/<arch>/OhMyBrowser.app.
+  if [ "$ARCH" = "$(uname -m)" ]; then APP="build/OhMyBrowser.app"; else APP="build/$ARCH/OhMyBrowser.app"; fi
   SUFFIX="$(scripts/asset-suffix.sh "$APP")"
 
   [ "$(plist "$APP" CFBundleShortVersionString)" = "$VERSION" ] || fail "built version is not $VERSION"
@@ -139,7 +139,7 @@ for ARCH in $ARCHS; do
 
   if [ "$SKIP_NOTARIZATION" = 0 ]; then
     # Notarize the app first (as a zip), staple it, then package the stapled app.
-    TMPZIP="$(mktemp -d /tmp/from-notarize.XXXXXX)/From.zip"
+    TMPZIP="$(mktemp -d /tmp/from-notarize.XXXXXX)/OhMyBrowser.zip"
     ditto -c -k --keepParent "$APP" "$TMPZIP"
     scripts/notarize.sh "$TMPZIP" "$APP"
     rm -rf "$(dirname "$TMPZIP")"
@@ -148,7 +148,7 @@ for ARCH in $ARCHS; do
   scripts/package.sh "$APP"
 
   if [ "$SKIP_NOTARIZATION" = 0 ]; then
-    scripts/notarize.sh "build/dist/From$SUFFIX.dmg"
+    scripts/notarize.sh "build/dist/OhMyBrowser$SUFFIX.dmg"
     # On its own line so set -e fails the release when Gatekeeper rejects the app.
     spctl --assess --type execute --verbose=2 "$APP"
     echo "Gatekeeper accepts $APP"
@@ -159,14 +159,14 @@ for ARCH in $ARCHS; do
   if [ "$ARCH" = arm64 ]; then
     UPDATE_APP="$APP"
     mkdir -p "$UPDATE_DIR"
-    cp "build/dist/From$SUFFIX.zip" "$UPDATE_DIR/From-$VERSION-$BUILD_NUMBER.zip"
+    cp "build/dist/OhMyBrowser$SUFFIX.zip" "$UPDATE_DIR/OhMyBrowser-$VERSION-$BUILD_NUMBER.zip"
   fi
 done
-(cd build/dist && shasum -a 256 From*.zip From*.dmg > SHA256SUMS.txt)
+(cd build/dist && shasum -a 256 OhMyBrowser*.zip OhMyBrowser*.dmg > SHA256SUMS.txt)
 
 [ -n "$UPDATE_APP" ] || { echo "No arm64 build: no update written (the feed is Apple silicon only)." >&2; exit 0; }
 
-ZIP_NAME="From-$VERSION-$BUILD_NUMBER.zip"
+ZIP_NAME="OhMyBrowser-$VERSION-$BUILD_NUMBER.zip"
 ZIP="$UPDATE_DIR/$ZIP_NAME"
 FEED_URL="$(plist "$UPDATE_APP" SUFeedURL)"
 [[ "$FEED_URL" =~ ^(https://[^/]+)/(.+)/appcast\.xml$ ]] || fail "SUFeedURL must be https://<host>/<prefix>/appcast.xml: $FEED_URL"
@@ -215,7 +215,7 @@ if [ "$PUBLISH" = 1 ]; then
   [ "$PUBLISHED" = "$BUILD_NUMBER" ] || fail "the published feed does not serve build $BUILD_NUMBER"
 
   # Keep the newest archives only; names end in -<build>.zip, builds are fixed-width timestamps.
-  STALE="$(rclone lsf "r2:$R2_BUCKET/$R2_PREFIX/" --config "$RCLONE_DIR/rclone.conf" --include 'From-*.zip' |
+  STALE="$(rclone lsf "r2:$R2_BUCKET/$R2_PREFIX/" --config "$RCLONE_DIR/rclone.conf" --include 'OhMyBrowser-*.zip' |
     sort -t- -k3 -r | tail -n +$((RETAIN_VERSIONS + 1)))"
   for stale in $STALE; do
     [ "$stale" != "$ZIP_NAME" ] || continue
@@ -224,11 +224,11 @@ if [ "$PUBLISH" = 1 ]; then
   done
 fi
 
-printf '\nFrom %s (build %s)\n' "$VERSION" "$BUILD_NUMBER"
+printf '\nOhMyBrowser %s (build %s)\n' "$VERSION" "$BUILD_NUMBER"
 printf 'App:      %s\n' "$UPDATE_APP"
 printf 'Update:   %s\n' "$ZIP"
 printf 'Appcast:  %s\n' "$APPCAST"
-printf 'DMG:      %s\n' "build/dist/From.dmg"
+printf 'DMG:      %s\n' "build/dist/OhMyBrowser.dmg"
 printf 'Feed:     %s\n' "$FEED_URL"
 [ "$SKIP_NOTARIZATION" = 0 ] || printf 'Notarization: skipped\n'
 if [ "$PUBLISH" = 0 ]; then

@@ -599,7 +599,7 @@ extension MainWindowController {
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
-        askOnPage.reset()
+        // AskOnPage removed.
         tabSwitcher.cancel()
         // Teardown first hands any surviving page/download to its new window.
         app.mainWindowWillClose(self)
@@ -771,9 +771,7 @@ extension MainWindowController {
     func tearDown() {
         isTornDown = true
         // The glow's looks and resize observer end with the window.
-        agentGlow?.hide(why: "the window closes", tookOver: true)
-        for pill in Array(agentPills.values) { pill.dismiss() }
-        windowAgentPill.dismiss()
+        // Agent panels removed.
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()

@@ -2,6 +2,18 @@ import AppKit
 import ImageIO
 import os
 
+enum MediaGridMetrics {
+    static let gap: CGFloat = 16
+    static let inset: CGFloat = 12
+    static let trailing: CGFloat = 13
+    static let rowGap: CGFloat = 8
+    static func tile(width: CGFloat) -> CGFloat { max(60, ((width - inset - trailing - gap) / 2).rounded(.down)) }
+    static func rowHeight(width: CGFloat) -> CGFloat { tile(width: width) + rowGap }
+    static let tile: CGFloat = 138
+    static let padding: CGFloat = 12
+    static let frame: CGFloat = 4
+}
+
 /// Library ▸ Easels as Arc 1.172.1 lays it out (Victor's Arc, 8 Nov 2026, 2x stills): the media
 /// grid's tiles, two to a row, each holding a light card (white 3 pt rim, 8 pt corners) with the
 /// easel drawn small on it and, at its bottom left, Arc's pink squiggle over the title in bold.

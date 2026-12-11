@@ -180,11 +180,6 @@ final class CraWindow: NSWindow {
         case .leftMouseUp: if stripPress.keeps(.release) { return }
         default: break
         }
-        // ⌘. while an agent's pill is up here: Take Over (AgentPill). Here, because a key for the
-        // page goes from Chrome's application straight to this window: no local key monitor
-        // sees it, and the page would make it Escape before the menu's Stop Loading.
-        if event.type == .keyDown, AgentPill.isTakeOverKey(event),
-           (windowController as? MainWindowController)?.takeOverFromAgent() == true { return }
         // Esc or a click outside a sidebar ⌃Space slid out sends it back (#1094); a click goes on to what it hit.
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.endKeyRevealIfAsked(by: event) == true { return }

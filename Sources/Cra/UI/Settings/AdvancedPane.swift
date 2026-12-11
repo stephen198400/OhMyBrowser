@@ -7,17 +7,17 @@ import SwiftUI
 struct AdvancedPane: View {
     let actions: SettingsActions
     @Environment(SidebarStore.self) private var store
-    @State private var showsSiteEngines = false
+    @State private var showsSiteEngines = false // unused
 
     var body: some View {
         @Bindable var store = store
         @Bindable var updater = SoftwareUpdater.shared
         let newLittleWindow = KeyBindingRegistry.shared.action("newLittleWindow")?.primary?.display ?? "⌥⌘N"
         SettingsCardPane {
-            SettingsHeader("From")
+            SettingsHeader("OhMyBrowser")
             SettingsFeatureCard {
                 SettingsToggleRow("Automatic updates",
-                                  detail: "From downloads new versions in the background and installs them the next time it opens.",
+                                  detail: "OhMyBrowser downloads new versions in the background and installs them the next time it opens.",
                                   isOn: $updater.automaticallyUpdates, enabled: updater.isAvailable) {
                     HStack(spacing: 8) {
                         Button("Check for Updates…") { updater.checkForUpdates(nil) }
@@ -27,13 +27,8 @@ struct AdvancedPane: View {
                 }
                 SettingsCardDivider()
                 SettingsToggleRow("Chrome engine for pages",
-                                  detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when From restarts.",
+                                  detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when OhMyBrowser restarts.",
                                   isOn: $store.settings.chromeEngine)
-                SettingsCardDivider()
-                // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
-                SettingsPlainRow("Sites with their own engine",
-                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
-                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
                 SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
                 SettingsPlainRow("Power saving mode",
@@ -56,12 +51,6 @@ struct AdvancedPane: View {
 
             SettingsHeader("Search").padding(.top, 20)
             SettingsFeatureCard {
-                SettingsToggleRow("Ask on Page",
-                                  detail: AskOnPageModelAvailability.shared.modelAvailable
-                                    ? "Use ⌘F to ask about the current page with Apple Intelligence on this Mac."
-                                    : "Requires Apple Intelligence on this Mac. ⌘F opens Find while the model is unavailable.",
-                                  isOn: $store.settings.askOnPage)
-                SettingsCardDivider()
                 SettingsPlainRow("Search engine",
                                    detail: "What you type in the command bar that isn’t an address is searched for here, in the Default Profile. Other Profiles pick theirs in Profiles.",
                                    trailing: { EmptyView() }) {
@@ -137,21 +126,21 @@ struct AdvancedPane: View {
             SettingsFeatureCard {
                 // Arc: Settings ▸ Advanced "When opening Arc, restore windows from previous session".
                 SettingsToggleRow("Restore windows",
-                                  detail: "When From opens, the windows you had open last time come back.",
+                                  detail: "When OhMyBrowser opens, the windows you had open last time come back.",
                                   isOn: $store.settings.restoreWindows)
                 SettingsCardDivider()
                 // Not in Arc (X DM 7 Nov 2026): Arc opens on the tab in use last.
                 SettingsToggleRow("Start on a new tab",
-                                  detail: "When From opens, it starts on a new tab instead of the tab you used last.",
+                                  detail: "When OhMyBrowser opens, it starts on a new tab instead of the tab you used last.",
                                   isOn: $store.settings.startOnNewTab)
                 SettingsCardDivider()
                 SettingsToggleRow("Warn before quitting",
-                                  detail: "⌘Q asks “Quit From?” first, so pressing it by mistake doesn’t close everything.",
+                                  detail: "⌘Q asks “Quit OhMyBrowser?” first, so pressing it by mistake doesn’t close everything.",
                                   isOn: $store.settings.warnBeforeQuitting, enabled: !store.settings.keepInMenuBar)
                 SettingsCardDivider()
                 // GitHub #231, not in Arc: ⌘Q puts Cra in the menu bar instead of quitting.
-                SettingsToggleRow("Keep From in the menu bar",
-                                  detail: "⌘Q closes From’s windows and pages but leaves it running in the menu bar, so \(newLittleWindow) opens a Little Window at once. Quit it from the menu bar.",
+                SettingsToggleRow("Keep OhMyBrowser in the menu bar",
+                                  detail: "⌘Q closes OhMyBrowser’s windows and pages but leaves it running in the menu bar, so \(newLittleWindow) opens a Little Window at once. Quit it from the menu bar.",
                                   isOn: $store.settings.keepInMenuBar)
             }
 
@@ -166,60 +155,12 @@ struct AdvancedPane: View {
                                    trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })
             }
 
-            SettingsHeader("Agents").padding(.top, 20)
-            SettingsFeatureCard {
-                SettingsToggleRow("Allow local agents to control From",
-                                  detail: "AI agents on this Mac can read pages and act using your signed-in sessions, through MCP.",
-                                  isOn: Binding(get: { MCPServer.shared.enabled }, set: { MCPServer.shared.setEnabled($0) })) {
-                    Text(MCPServer.shared.status)
-                    if MCPServer.shared.enabled {
-                        Text("Last tool: \(MCPServer.shared.lastTool.isEmpty ? "None" : MCPServer.shared.lastTool)")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if MCPServer.shared.enabled {
-                    SettingsCardDivider()
-                    MCPAgentTiles()
-                    SettingsCardDivider()
-                    SettingsCardRow {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Let agents run JavaScript in pages").font(.system(size: 13))
-                            Text("A script can read anything a page holds, including passwords From fills in.")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                    } trailing: {
-                        Toggle("Let agents run JavaScript in pages", isOn: Binding(
-                            get: { MCPServer.shared.allowsScripts }, set: { MCPServer.shared.allowsScripts = $0 }))
-                            .toggleStyle(.switch).labelsHidden()
-                    }
-                    SettingsCardDivider()
-                    SettingsCardRow {
-                        Text("Let agents read your history").font(.system(size: 13))
-                    } trailing: {
-                        Toggle("Let agents read your history", isOn: Binding(
-                            get: { MCPServer.shared.allowsHistory }, set: { MCPServer.shared.allowsHistory = $0 }))
-                            .toggleStyle(.switch).labelsHidden()
-                    }
-                    ForEach(MCPServer.shared.agents) { agent in
-                        SettingsCardDivider()
-                        SettingsCardRow {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(agent.via.isEmpty ? agent.name : "\(agent.name) in \(agent.via)").font(.system(size: 13))
-                                Text(agent.allowed ? "Allowed" : "Not allowed").font(.system(size: 11)).foregroundStyle(.secondary)
-                            }
-                        } trailing: {
-                            Button("Forget") { MCPServer.shared.forget(agent) }
-                        }
-                    }
-                }
-            }
-
             SettingsHeader("About").padding(.top, 20)
             SettingsFeatureCard {
                 HStack(spacing: 14) {
                     BrandMark(size: 48)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("From \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
+                        Text("OhMyBrowser \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
                             .font(.system(size: 14, weight: .semibold))
                         Text("Chromium \(CraCEFRuntime.chromiumVersion()) · CEF \(CraCEFRuntime.cefVersion())")
                             .font(.system(size: 12)).foregroundStyle(.secondary)
@@ -231,7 +172,6 @@ struct AdvancedPane: View {
                 .padding(14)
             }
         }
-        .sheet(isPresented: $showsSiteEngines) { SiteEnginesView() }
     }
 }
 

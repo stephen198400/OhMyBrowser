@@ -5,12 +5,12 @@
 # feed and its archives always sit side by side. The archive is signed with this fork's
 # EdDSA key: SPARKLE_PRIVATE_KEY (CI secret), or the "From" key in the login keychain
 # (made once with vendor/sparkle/bin/generate_keys --account From).
-#   scripts/appcast.sh <From-x.y.z-build.zip> [From.app] [release-notes.html]
+#   scripts/appcast.sh <OhMyBrowser-x.y.z-build.zip> [OhMyBrowser.app] [release-notes.html]
 # CRA_UPDATE_URL overrides the download URL (tests point it at a local server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ZIP="${1:?usage: scripts/appcast.sh <update.zip> [From.app] [release-notes.html]}"
-APP="${2:-build/From.app}"
+ZIP="${1:?usage: scripts/appcast.sh <update.zip> [OhMyBrowser.app] [release-notes.html]}"
+APP="${2:-build/OhMyBrowser.app}"
 NOTES="${3:-}"
 OUT="$(dirname "$ZIP")/appcast.xml"
 SPARKLE_ACCOUNT="${CRA_SPARKLE_ACCOUNT:-From}"
@@ -72,10 +72,10 @@ cat > "$OUT" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>From</title>
+    <title>OhMyBrowser</title>
     <link>$FEED_URL</link>
     <item>
-      <title>From $VERSION</title>
+      <title>OhMyBrowser $VERSION</title>
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
@@ -86,4 +86,4 @@ cat > "$OUT" <<XML
   </channel>
 </rss>
 XML
-echo "Wrote $OUT (From $VERSION, build $BUILD)"
+echo "Wrote $OUT (OhMyBrowser $VERSION, build $BUILD)"

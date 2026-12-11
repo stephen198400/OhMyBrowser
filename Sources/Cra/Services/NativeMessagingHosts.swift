@@ -18,16 +18,7 @@ import os
 /// installed in a browser's folder links only then too. MCPServer links again when that changes;
 /// turned off, the connection Claude Code already had ends too.
 enum NativeMessagingHosts {
-    /// Settings ▸ Agents ▸ Profiles agents can access, as MCPServer last set it on the main thread (Discussion #1183):
-    /// read here on the link queue. Limited, Claude in Chrome is paused (MCPProfileAccess.allowsClaudeInChrome).
-    private static let profileAccess = OSAllocatedUnfairLock(initialState: MCPProfileAccess())
-    static func setProfileAccess(_ access: MCPProfileAccess) { profileAccess.withLock { $0 = access } }
-
-    /// Whether Claude Code's host links: Allow local agents to control Cra on, and every profile open to agents. Read
-    /// as each link or look runs, so a change in between counts.
-    private static var localAgents: Bool {
-        profileAccess.withLock { $0 }.allowsClaudeInChrome(localAgentsOn: UserDefaults.standard.bool(forKey: "mcpEnabled"))
-    }
+    private static let localAgents = false
 
     static func link(into profileRoot: URL) {
         let fm = FileManager.default

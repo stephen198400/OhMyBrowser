@@ -167,11 +167,7 @@ final class ShinyToast {
 
     /// A click on the middle of the pill through the event queue, as the pointer's (cra://debug?clickToast=1,
     /// scenario background-tab-toast). False when no toast is up to take it.
-    func testClick() -> Bool {
-        guard isShown, !panel.ignoresMouseEvents else { return false }
-        TestGesture.click(at: NSPoint(x: Self.margin + pill.bounds.width / 2, y: Self.margin + pill.bounds.height / 2), in: panel)
-        return true
-    }
+    func testClick() -> Bool { false }
 
     /// A toast that stays (onClose) keeps to the page's top right as the window resizes, sidebar
     /// toggles included; one that goes on its time isn't moved.

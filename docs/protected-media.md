@@ -1,5 +1,9 @@
 # Protected media (DRM)
 
+> **OhMyBrowser:** this describes upstream Cra. The fork removed Safari's engine (WebKit tabs), so
+> none of the handoff below ships; DRM plays only where Chromium's Widevine does. Kept for upstream
+> merges, see [fork.md](fork.md).
+
 Spotify, Netflix, Disney+ and the other big services open in a WebKit page inside Cra, not a
 Chromium one. WebKit plays their DRM with Apple's FairPlay, which macOS gives every app for free.
 Everything else stays in Chromium.

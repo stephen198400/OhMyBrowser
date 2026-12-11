@@ -1,5 +1,7 @@
 import Foundation
 
+public enum PageEngine: String, Sendable { case chromium, webKit }
+
 /// A tab's back and forward list, kept across a relaunch as Arc keeps it (GitHub #273). Arc maps
 /// each sidebar tab to a Chromium session tab (StorableSessionRestorationData.json) and Chromium's
 /// session service saves that tab's navigations, page state included (scroll position, form

@@ -17,7 +17,7 @@ struct ShortcutsPane: View {
     private static let listWidth: CGFloat = 272
     private static let rowHeight: CGFloat = 36
     private static let sections: [(MenuSection, String)] = [
-        (.app, "From"), (.file, "File"), (.edit, "Edit"), (.view, "View"), (.spaces, "Spaces"),
+        (.app, "OhMyBrowser"), (.file, "File"), (.edit, "Edit"), (.view, "View"), (.spaces, "Spaces"),
         (.tabs, "Tabs"), (.archive, "Archive"), (.window, "Window"),
     ]
 
@@ -148,7 +148,7 @@ struct ShortcutsPane: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         } else {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Perform common actions in From faster and from anywhere.")
+                Text("Perform common actions in OhMyBrowser faster and from anywhere.")
                 Text("Select an action to customize its keyboard shortcut.")
             }
             .font(.system(size: 15)).foregroundStyle(.secondary)
@@ -263,7 +263,7 @@ enum ShortcutDescriptions {
         "closeWindow": "Close the current window.",
         "closeTab": "Close the current tab.",
         "capturePage": "Take a screenshot of the page.",
-        ChatGPTCommandBar.actionID: "Compose a ChatGPT message in the Command Bar.",
+        // ChatGPT command bar shortcut removed.
         "print": "Print the page.",
         "installApp": "Make the page an app of its own, with its own window and Dock icon.",
         "notifyMe": "Have Cra check the page now and then, and tell you when what you described shows up.",
@@ -327,9 +327,9 @@ enum ShortcutDescriptions {
         "promoteLittleWindow": "Move the Little Window’s page into a space.",
         "closeLittleWindows": "Close all Little Windows.",
         "settings": "Open Settings.",
-        "setDefaultBrowser": "Make From the default browser.",
+        "setDefaultBrowser": "Make OhMyBrowser the default browser.",
         "importData": "Bring another browser’s bookmarks onto the bookmarks bar.",
-        "checkForUpdates": "Look for a newer version of From.",
+        "checkForUpdates": "Look for a newer version of OhMyBrowser.",
         "connectAgent": "Let Claude, Codex, Cursor or another AI agent on this Mac use From.",
         "clearBrowsingData": "Delete history, cookies and cached files with Chrome’s dialog.",
         "languageSettings": "Choose the languages websites show their pages in, for this space’s profile.",

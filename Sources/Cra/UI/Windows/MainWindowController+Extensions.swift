@@ -378,8 +378,6 @@ extension MainWindowController {
         var actions = SiteControlCenterActions()
         actions.share = { [weak self] anchor in self?.shareCurrentPage(from: anchor) }
         actions.copyURL = { [weak self] in self?.app.perform("copyURL") }
-        actions.capture = { [weak self] in self?.capturePage() }
-        actions.captureFullPage = { [weak self] in self?.captureFullPage() }
         // Opened from the sidebar's URL field (toolbar hidden): the popup hangs under that field from the
         // sliders, as a pin in the sidebar's grid hangs it from its own button. It hung at the page's top
         // right, away from a floating sidebar, which then slid away under it (#531).
@@ -406,8 +404,7 @@ extension MainWindowController {
             guard let origin = URL(string: url).flatMap({ u in u.host.map { "\(u.scheme ?? "https")://\($0)" } }) else { return }
             self?.openTab("chrome://settings/content/siteDetails?site=" + (origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? origin))
         }
-        actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
-        actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
+        actions.learnAboutProtectedMedia = {}
         // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on.
         if store.settings.boostsEnabled, BoostStore.canBoost(url) {
             actions.newBoost = { [weak self] in self?.openBoostEditor() }
@@ -420,46 +417,15 @@ extension MainWindowController {
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
         siteControlCenterSpaceID = focusedSpaceID
-        let show = { [weak self] (safariEngine: SafariEngineRow?) in
-            guard let self, let window = self.window, window.isVisible else { return }
-            // The space's colour for a light popover's circles and pinned badge (#1215).
-            let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
-            self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
-                                        themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
-                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
-                                        protectedMedia: self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia },
-                                        safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
-        }
-        // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
-        // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
-        // chosen for the site; for any other web page off (#1203: it waited for a request for
-        // Widevine before).
-        guard currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
-        show(safariEngineRow())
+        guard let window = self.window, window.isVisible else { return }
+        let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
+        self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
+                                    themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
+                                    profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
+                                    protectedMedia: nil, toggleChecked: true, store: self.store, actions: actions)
     }
 
-    func debugChooseSafariEngine(_ on: Bool) {
-        if let url = currentBrowser?.currentURL { chooseSafariEngine(on, for: url) }
-    }
-
-    /// The Site Control Center's Safari's Engine switch: the site plays in WebKit (or Chromium)
-    /// from now on, and the focused page opens again there. Choosing it is knowing about it: no toast.
-    func chooseSafariEngine(_ on: Bool, for url: String) {
-        guard let id = browsers.visibleTabID else { return PageEngines.choose(on ? .webKit : .chromium, for: url) }
-        guard on else {
-            PageEngines.choose(.chromium, for: url)
-            return browsers.reopenInItsEngine(id)
-        }
-        // The page arrives signed in: its cookies go along (BrowserManager.moveSiteToSafariEngine).
-        browsers.moveSiteToSafariEngine(id, url: url)
-        if let service = PageEngines.sites.serviceName(for: url) { PageEngines.told(service) }
-    }
-
-    /// The help centre's page on why Spotify, Netflix and the others play in Safari's engine.
-    static let protectedMediaHelp = SiteLinks.tagged("https://crabrowser.app/help/protected-media", from: .protectedMedia)
-
-    func debugSiteControlsShown() -> Bool { siteControlCenter.isShown
-    }
+    func debugSiteControlsShown() -> Bool { siteControlCenter.isShown }
 
     /// Scenario hook (#531): "extension popup <step>: closed", or "shown, hangs from <sidebar|page>": whether
     /// the point it hangs from is over the sidebar (anchored or floating) or over the page.

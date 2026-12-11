@@ -120,7 +120,7 @@ extension MainWindowController {
     }
 
     private func focusPageAfterKeyRing() {
-        guard let window, window.isKeyWindow || HitchMonitor.background else { return }
+        guard let window, window.isKeyWindow else { return }
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) } else { currentBrowser?.setFocused(true) }
     }
 

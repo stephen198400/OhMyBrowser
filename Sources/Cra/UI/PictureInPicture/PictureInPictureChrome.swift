@@ -107,12 +107,7 @@ final class PictureInPictureChrome {
         // The overlay is made key only after the activation: a panel made key before made AppKit count Cra as active
         // while the window server didn't, and the activation did nothing.
         let landed = windowsComingForward?()
-        // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would, and
-        // the windows it put out of sight for that come straight back.
-        guard !HitchMonitor.background else {
-            landed?(true)
-            return front.craLeft()
-        }
+        _ = landed
         NSApp.activate(ignoringOtherApps: true)
         for delay in [0.15, 0.4] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak overlay] in
@@ -420,11 +415,7 @@ final class PictureInPictureChrome {
 
     /// `from://debug?pipPinch=<m>[,<m>…]`: a trackpad pinch on the window, one magnification
     /// event per value (0.1 is 10 % apart), between its touch-down and lift (#534).
-    func debugPinch(_ steps: [CGFloat]) {
-        for o in overlays.values {
-            TestGesture.pinch(steps, at: NSPoint(x: o.frame.width / 2, y: o.frame.height / 2), in: o)
-        }
-    }
+    func debugPinch(_ steps: [CGFloat]) {}
 
     /// The window's width as a share of its display's visible width, two decimals.
     private static func share(of w: NSWindow) -> String {

@@ -440,7 +440,7 @@ final class UpdatedCard: BannerCard {
 
     init() {
         super.init(frame: .zero)
-        title.stringValue = "From updated!"
+        title.stringValue = "OhMyBrowser updated!"
         // Arc's ✕ here is larger and lighter than the ready card's hover one.
         close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
         addSubview(title)

@@ -96,7 +96,15 @@ final class SpaceListView: NSView, NSDraggingSource {
     private(set) var palette: SpacePalette
     private let scrollView = SidebarListScrollView()
     private let document = SpaceListDocument()
-    private(set) var rows: [Row] = []
+    private(set) var rows: [Row] = [] {
+        didSet {
+            rowIndexByKey.removeAll(keepingCapacity: true)
+            rowIndexByKey.reserveCapacity(rows.count)
+            for (i, r) in rows.enumerated() where rowIndexByKey[r.key] == nil { rowIndexByKey[r.key] = i }
+        }
+    }
+    private var rowIndexByKey: [RowKey: Int] = [:]
+    private func row(for key: RowKey) -> Row? { rowIndexByKey[key].map { rows[$0] } }
     /// Rows before the divider (pinned and its placeholder).
     private var pinnedCount = 0
     private var views: [RowKey: SidebarRowView] = [:]
@@ -330,15 +338,10 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func sync() {
         syncQueued = false
-        let t0 = DispatchTime.now().uptimeNanoseconds
         let built = withObservationTracking { build() } onChange: { [weak self] in
             Task { @MainActor in self?.scheduleSync() }
         }
-        let t1 = DispatchTime.now().uptimeNanoseconds
         if let built { apply(built) }
-        let t2 = DispatchTime.now().uptimeNanoseconds
-        Self.stats.add(rows: built?.rows.count ?? 0, build: Double(t1 - t0) / 1e6, apply: Double(t2 - t1) / 1e6, models: Self.modelsBuilt)
-        Self.modelsBuilt = 0
     }
 
     /// For cra://debug?sidebarBuild (#618): what the list rebuilds cost since the last readout.
@@ -429,9 +432,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let capturing = ui.capturingTabIDs
         let shared = ui.sharedTabIDs
         let shareInstead = ui.shareInsteadTabIDs
-        let agents = ui.agentTabIDs
-        // Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
-        let agentMark = MCPServer.shared.sidebarMark
+        // Agent tab marks removed.
         let audible = ui.audibleTabIDs
         let settings = store.settings
         let cards = settings.folderCards
@@ -592,8 +593,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     editing: renaming == item.id, selected: selected,
                     highlighted: picks.isEmpty ? selected && !placeholder : picks.contains(item.id),
                     capturing: capturing.contains(item.id), shared: shared.contains(item.id),
-                    canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id),
-                    agentMark: agents.contains(item.id) ? agentMark : .none, audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
+                    canShareInstead: shareInstead.contains(item.id), audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
                     navigatedAway: navigatedAway,
                     focusRing: focusID == item.id, developerMode: developerMode, peeked: row.peeked,
                     homeIcon: homeImg, homeFlipIcon: homeFlip,
@@ -1853,7 +1853,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func scrollToRenaming() {
         let id = ui.renamingID
         defer { lastRenaming = id }
-        guard let id, id != lastRenaming, let row = rows.first(where: { $0.key == .item(id) }) else { return }
+        guard let id, id != lastRenaming, let row = row(for: .item(id)) else { return }
         let clip = scrollView.contentView
         let visible = clip.bounds
         guard row.frame.minY < visible.minY || row.frame.maxY > visible.maxY else { return }
@@ -1883,7 +1883,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let key = activeRowKey()
         defer { lastActive = key }
         guard let key, key != lastActive, showsNewTab, ui.listDrop == nil,
-              let row = rows.first(where: { $0.key == key }) else { return }
+              let row = row(for: key) else { return }
         let clip = scrollView.contentView
         let visible = clip.bounds
         guard visible.height > 0 else { return }
@@ -1997,13 +1997,12 @@ final class SpaceListView: NSView, NSDraggingSource {
     func tabHoverCardTab(_ tab: TabRowView) -> TabHoverCard.Tab? {
         guard let m = tab.model else { return nil }
         let space = store.spaceID(ofItem: m.id)
-        let ask = store.settings.askOnPage
         return TabHoverCard.Tab(
             pinned: store.isPinned(m.id),
             open: store.isSelected(m.id, window: ui.windowID),
             canSplit: store.selectedTabID(window: ui.windowID) != nil && space == store.focusedSpaceID(window: ui.windowID),
-            blank: store.isBlank(space: space), askOnPage: ask,
-            appleIntelligence: ask && AskOnPageModelAvailability.shared.modelAvailable)
+            blank: store.isBlank(space: space), askOnPage: false,
+            appleIntelligence: false)
     }
 
     // MARK: Clicks

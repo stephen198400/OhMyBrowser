@@ -27,7 +27,7 @@ final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
         w.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: w)
         w.delegate = self
-        w.centerOnTestScreen()
+        w.center()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -69,8 +69,8 @@ struct UpdaterWindowView: View {
     }
 
     private var title: String {
-        if case .found(let r, _) = updater.phase { return "From \(r.version)" }
-        return "From"
+        if case .found(let r, _) = updater.phase { return "OhMyBrowser \(r.version)" }
+        return "OhMyBrowser"
     }
 
     private var subtitle: String {
