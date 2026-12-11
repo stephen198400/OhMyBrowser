@@ -894,8 +894,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             share.title = "Share"
             m.addItem(share)
         }
-        m.addItem(.separator())
-        MenuItems.add(m, action: "toggleToolbar", title: "Show as Toolbar") { actions.performAction("toggleToolbar") }
         return m
     }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
