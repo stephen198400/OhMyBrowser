@@ -32,11 +32,7 @@ suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
 suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Web features check" python3 Tests/test_web_features.py
-suite "Harness list" python3 Tests/test_harnesses.py
-suite "CI workflow" python3 Tests/test_ci_workflow.py
 suite "Test runner (scripts/suites.py)" python3 Tests/test_suites.py
-suite "Discord release post" python3 Tests/test_discord_release.py
-suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh

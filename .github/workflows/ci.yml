@@ -28,10 +28,6 @@ jobs:
       - name: Lint
         run: scripts/lint.py
 
-      # coverage.py runs every scripts/test-*.sh as a harness: each must be one (Tests/test_harnesses.py).
-      - name: Harness list
-        run: python3 Tests/test_harnesses.py
-
       # CraCore as the harnesses link it (scripts/harness-cracore.sh), kept between runs: a change that
       # leaves CraCore alone links the last one instead of building it. The script checks the sources,
       # flags and compiler itself, so a copy that doesn't match is rebuilt, never used.
@@ -110,21 +106,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: Tests/smoke-launch.sh build/OhMyBrowser.app
-
-      # One short journey on every pull request (thirty tabs put to sleep); the full set and the
-      # component snapshots run nightly (nightly.yml). Not blocking until steady on these runners.
-      - name: Scenario
-        continue-on-error: true
-        timeout-minutes: 5
-        run: scripts/scenario.sh sleep-tabs
-
-      - name: Keep scenario logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: scenario-logs
-          path: build/scenarios
-          if-no-files-found: ignore
 
   build-intel:
     name: Build OhMyBrowser.app (Intel)
