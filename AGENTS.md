@@ -3,7 +3,8 @@
 [CONTRIBUTING.md](CONTRIBUTING.md) says what fits (Arc parity by default, no cloud AI,
 nothing leaves the Mac). [docs/development.md](docs/development.md) has the layout and the
 tests, and [docs/testing.md](docs/testing.md) has the test rules. This file holds the layer
-rules. Work lands on `main` directly: no PRs, no review round.
+rules. [docs/fork.md](docs/fork.md) lists what this fork (OhMyBrowser) changes from upstream
+Cra; read it before merging upstream. Work lands on `main` directly: no PRs, no review round.
 
 ## Layers
 
