@@ -18,33 +18,53 @@ final class AppDialog {
     }
 
     let title: String
+
     let message: String
+
     let actions: DialogActions
+
     let icon: Icon
+
     let list: ListBox?
+
     /// Space between the title and the message or the box; nil for the confirmation sheets' own.
     let messageSpacing: CGFloat?
+
     let width: CGFloat
+
     let buttonSpacing: CGFloat
+
     let buttonOutset: CGFloat
     /// The card's side margins.
     var inset: CGFloat { 38.5 }
     /// Space above the content, and above the text field. Arc's Rename Space… dialog sits its title and field lower
     /// than its other sheets (SpaceRenameDialog).
     let top: CGFloat
+
     let inputSpacing: CGFloat
+
     var input: String?
+
     let placeholder: String
+
     let requiresInput: Bool
+
     let suppressionTitle: String?
+
     var isSuppressed = false
+
     /// The default button is off, and Return does nothing, while this is set: the install sheet's first half second (#998).
     var holdsDefault = false
+
     /// Arc's sheet in the app's appearance, read when its window is made: dark in Dark mode, light in Light (#990).
     private(set) var palette = DialogPalette.dark
+
     private var presentedWindow: DialogPanel?
+
     private var completion: ((NSApplication.ModalResponse) -> Void)?
+
     private var runningModal = false
+
     private var result = NSApplication.ModalResponse.abort
 
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
@@ -72,11 +92,19 @@ final class AppDialog {
         let error = error as NSError
         self.init(title: error.localizedDescription, message: error.localizedRecoverySuggestion ?? error.localizedFailureReason ?? "")
     }
+}
 
+extension AppDialog {
     static func easelDeletion() -> AppDialog {
         AppDialog(title: "Are you sure you want to delete this Easel?",
                   message: "Doing so will delete the Easel permanently.",
                   actions: [DialogAction("Delete", role: .destructive), .cancel])
+    }
+
+    static func easelLive() -> AppDialog {
+        AppDialog(title: "Replace this screenshot with the live website?",
+                  message: "See an up-to-date, interactive view of whatever you've captured. This does not work on all sites. You can always flip back to the screenshot from this menu.",
+                  actions: [DialogAction("Show Live Website"), .cancel])
     }
 
     static var parentWindow: NSWindow? {
@@ -114,6 +142,7 @@ final class AppDialog {
         func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
         return "\(title) card=\(hex(palette.card)) title=\(hex(palette.title)) cancel=\(hex(palette.secondaryFill)) dark=\(palette.isDark ? 1 : 0)"
     }
+
     var isShowing: Bool { presentedWindow != nil }
 
     /// For scenarios: the title, the field's text, and whether the field has the keys with all of its text selected.

@@ -9,6 +9,10 @@ let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
     MCPConnection.bridge(path: CommandLine.arguments[2])
 }
+// The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
+    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)), path: AppPaths.file("mcp.sock").path)
+}
 
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
@@ -48,8 +52,12 @@ MainActor.assumeIsolated {
         // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
         ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
         ProfileCleanup.run()
+        // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
+        ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
     }
 
+    // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).
+    NativeMessagingHosts.setProfileAccess(MCPServer.shared.profileAccess)
     NativeMessagingHosts.link(into: AppPaths.chromiumCache)
 
     let extensions = ExtensionStore.loadList(profileIsFree: profileIsFree)
@@ -135,7 +143,8 @@ MainActor.assumeIsolated {
         DispatchQueue.main.async { delegate.bootstrapIfNeeded() }
         HitchMonitor.startIfRequested()
     }
-    // Chrome's own window occlusion checker leaves pages white on macOS 27 (#848, ChromiumStartFeatures).
+    // Chromium features for this macOS (ChromiumStartFeatures): no occlusion checker on 27 (#848), macOS's share
+    // picker from 15 (#1194).
     let productVersion: String = {
         var size = 0
         guard sysctlbyname("kern.osproductversion", nil, &size, nil, 0) == 0, size > 0 else { return "" }
@@ -146,7 +155,7 @@ MainActor.assumeIsolated {
     let macOS = ChromiumStartFeatures.macOSMajor(environment: ProcessInfo.processInfo.environment,
                                                  actual: ChromiumStartFeatures.major(productVersion: productVersion)
                                                      ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
-    CraCEFRuntime.setEnabledFeatures(ChromiumStartFeatures.enabled(macOSMajor: macOS))
+    CraCEFRuntime.setEnabledFeatures(ChromiumStartFeatures.atStart(macOSMajor: macOS))
     CraCEFRuntime.runMessageLoop()
     if !ready { didNotStart() }
     PerfRecorder.quit()

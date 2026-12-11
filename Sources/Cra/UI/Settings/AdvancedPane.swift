@@ -7,6 +7,7 @@ import SwiftUI
 struct AdvancedPane: View {
     let actions: SettingsActions
     @Environment(SidebarStore.self) private var store
+    @State private var showsSiteEngines = false
 
     var body: some View {
         @Bindable var store = store
@@ -29,10 +30,28 @@ struct AdvancedPane: View {
                                   detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when From restarts.",
                                   isOn: $store.settings.chromeEngine)
                 SettingsCardDivider()
+                // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
+                SettingsPlainRow("Sites with their own engine",
+                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
+                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
+                SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
-                SettingsToggleRow("Power saving mode",
-                                  detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it.",
-                                  isOn: $store.settings.powerSavingMode)
+                SettingsPlainRow("Power saving mode",
+                                 detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window, and a page loading in a window behind shows its loading bar still. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery does this only while the Mac runs on its battery.",
+                                 trailing: {
+                                     Picker("Power saving mode", selection: $store.settings.powerSaving) {
+                                         ForEach(PowerSaving.allCases, id: \.self) { Text($0.title).tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
+            }
+
+            SettingsHeader("Videos").padding(.top, 20)
+            SettingsFeatureCard {
+                // Discord #ideas (9 Dec 2026), not in Arc: Arc takes the whole window full screen with the video.
+                SettingsToggleRow("Full-screen videos in their own Space",
+                                  detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.",
+                                  isOn: $store.settings.fullscreenVideosOwnSpace)
             }
 
             SettingsHeader("Search").padding(.top, 20)
@@ -55,6 +74,25 @@ struct AdvancedPane: View {
                 SettingsToggleRow("Search suggestions",
                                   detail: "As you type, the command bar lists what your search engine suggests. What you type is sent to it.",
                                   isOn: $store.settings.searchSuggestions)
+                SettingsCardDivider()
+                // GitHub #1333, not in Arc: Arc's bar lists five recent tabs and fifteen results.
+                SettingsPlainRow("Recent tabs",
+                                 detail: "How many recent tabs the command bar lists before you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 trailing: {
+                                     Picker("Recent tabs", selection: $store.settings.commandBarRecentRows) {
+                                         ForEach(CommandBarRowWindow.recentRowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
+                SettingsCardDivider()
+                SettingsPlainRow("Results",
+                                 detail: "How many results the command bar lists once you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 trailing: {
+                                     Picker("Results", selection: $store.settings.commandBarRows) {
+                                         ForEach(CommandBarRowWindow.rowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
                 SettingsCardDivider()
                 // GitHub #307, not in Arc: ⌘T finds tabs in the window's space only.
                 SettingsToggleRow("Only this space’s tabs",
@@ -193,6 +231,7 @@ struct AdvancedPane: View {
                 .padding(14)
             }
         }
+        .sheet(isPresented: $showsSiteEngines) { SiteEnginesView() }
     }
 }
 
@@ -205,13 +244,27 @@ struct SearchEnginePicker: View {
     let profileID: UUID?
     @State private var engines: [ChromiumSearchEngine] = []
     @State private var selected = ""
+    /// The profile's engine as it searches now, for Kagi's key button (#1284).
+    @State private var current: ChromiumSearchEngine?
 
     var body: some View {
-        Picker("Search engine", selection: Binding(get: { selected }, set: pick)) {
-            ForEach(engines, id: \.keyword) { Text($0.name).tag($0.keyword) }
+        HStack(spacing: 6) {
+            // Not in Arc: Orion's key beside Kagi, for Kagi's private session link (#1284).
+            if let current, KagiSessionLink.offers(current) {
+                let token = KagiSessionLink.token(of: current)
+                Button { askForKagiLink(token: token) } label: {
+                    Image(systemName: token == nil ? "key" : "key.fill").font(.system(size: 12))
+                }
+                .buttonStyle(.borderless)
+                .help(token.map { "Kagi private session link \(KagiSessionLink.masked($0))" } ?? "Add a Kagi private session link…")
+                .accessibilityLabel("Kagi Private Session Link")
+            }
+            Picker("Search engine", selection: Binding(get: { selected }, set: pick)) {
+                ForEach(engines, id: \.keyword) { Text($0.name).tag($0.keyword) }
+            }
+            .labelsHidden()
+            .fixedSize()
         }
-        .labelsHidden()
-        .fixedSize()
         .onAppear(perform: reload)
         .onChange(of: profileID) { reload() }
     }
@@ -224,11 +277,46 @@ struct SearchEnginePicker: View {
         if list.isEmpty { list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn) }
         engines = ChromiumSearchEngine.settingsChoices(builtIn: list, current: current)
         selected = current.keyword
+        self.current = current
     }
 
     private func pick(_ keyword: String) {
         guard let engine = engines.first(where: { $0.keyword == keyword }) else { return }
         SearchEngines.shared.setDefault(engine, profileID: profileID, store: store)
         selected = keyword
+        reload()
+    }
+
+    /// The link from kagi.com ▸ Settings ▸ Account, in a field that doesn't show it, with Remove once one is set.
+    private func askForKagiLink(token: String?) {
+        guard let window = NSApp.keyWindow else { return }
+        let alert = NSAlert()
+        alert.messageText = "Kagi Private Session Link"
+        alert.informativeText = "Paste the private session link from Kagi's Account settings. Searches from this profile, "
+            + "its incognito spaces included, then use your Kagi account without signing in. Anyone with the link can search as you."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
+        field.placeholderString = token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        if token != nil { alert.addButton(withTitle: "Remove") }
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            switch response {
+            case .alertFirstButtonReturn:
+                guard let pasted = KagiSessionLink.token(in: field.stringValue) else {
+                    let wrong = NSAlert()
+                    wrong.messageText = "That isn't a Kagi session link"
+                    wrong.informativeText = "Copy the private session link from kagi.com ▸ Settings ▸ Account and paste it whole."
+                    wrong.beginSheetModal(for: window)
+                    return
+                }
+                SearchEngines.shared.setKagiToken(pasted, profileID: profileID, store: store)
+            case .alertThirdButtonReturn:
+                SearchEngines.shared.setKagiToken(nil, profileID: profileID, store: store)
+            default: return
+            }
+            reload()
+        }
     }
 }

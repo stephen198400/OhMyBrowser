@@ -1,8 +1,8 @@
 # promise: #549
 # The Little Window's strip doesn't take the space's theme in any space (#549 asked for a green-teal
-# space's theme on it). Since PR #813 (#810, Victor's call, 26 Nov) it is painted in the page's colour,
-# white on this fixture page, where Little Arc drew one dark gradient. Only the space's name in
-# "Open in <Space>" takes the space's colour, darkened to read on the strip (CraCore LittleStripTones).
+# space's theme on it). It is Little Arc's own strip for the browser's appearance (#1178; from #810 to #1178 it
+# took the page's colour), here Light: Arc's light gradient. Only the space's name in "Open in <Space>" takes
+# the space's colour, darkened to read on the strip (CraCore LittleStripTones).
 # These colours were not checked until scenario.sh stopped cutting lines at their first #.
 budget rss=700 stalls50=20
 seed settings.json {"toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}

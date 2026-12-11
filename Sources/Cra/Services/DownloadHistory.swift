@@ -17,9 +17,14 @@ final class DownloadHistory {
     typealias Listed = DownloadList.Listed
 
     private(set) var entries: [Entry]
+
     /// Quick Look thumbnails by path, made on demand.
     private(set) var thumbnails: [String: NSImage] = [:]
+
     @ObservationIgnored private let file = JSONStore<[Entry]>("downloads.json")
+
+    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
+
     @ObservationIgnored private var loading: Set<String> = []
 
     private init() {
@@ -27,10 +32,13 @@ final class DownloadHistory {
     }
 
     private(set) var live: [Live] = []
+
     /// Screenshots the system took lately, listed with the downloads in the hover list (ScreenshotWatcher).
     var screenshots: [Entry] = []
+
     /// Hide from Cra on a screenshot: it stays off the list and Library ▸ Media.
     @ObservationIgnored var hideScreenshot: (String) -> Void = { _ in }
+
     /// When a download last stopped running (finished, failed or cancelled), for the bin.
     @ObservationIgnored private(set) var lastEnded: Date?
 
@@ -95,6 +103,13 @@ final class DownloadHistory {
         if let i = live.firstIndex(where: { $0.id == id }) { live[i] = l } else { live.append(l) }
     }
 
+    /// Chrome dropped the download from its own list (an extension took it over, #1382): its row goes, a finished
+    /// file stays (`DownloadList.removedByChrome`).
+    func removedByChrome(id: UInt32, now: Date = Date()) {
+        if live.first(where: { $0.id == id })?.running == true { lastEnded = now }
+        live = DownloadList.removedByChrome(id, from: live)
+    }
+
     // MARK: Acting on a row (#272)
 
     /// Pauses, resumes or cancels a download still in progress; Chromium's next report shows it.
@@ -106,8 +121,12 @@ final class DownloadHistory {
         CraLog.note("download control: \(["pause", "resume", "cancel"][action.rawValue])")
     }
 
+    /// Posted with the hidden row (`object`), for the bin over each window's Library button (#1172).
+    static let hidRow = Notification.Name("CraDownloadRowHidden")
+
     /// Arc's Hide from Arc: the row leaves both lists, the file stays where it is.
     func hide(_ row: Listed) {
+        defer { NotificationCenter.default.post(name: Self.hidRow, object: row) }
         switch row {
         case .finished(let e) where isScreenshot(e):
             screenshots.removeAll { $0.id == e.id }
@@ -163,7 +182,6 @@ final class DownloadHistory {
         whereFroms[path] = read
         return read
     }
-    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
 
     nonisolated static func readWhereFroms(_ path: String) -> [String] {
         let name = "com.apple.metadata:kMDItemWhereFroms"

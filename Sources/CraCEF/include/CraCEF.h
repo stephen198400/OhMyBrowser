@@ -39,6 +39,9 @@ typedef NS_ENUM(NSInteger, CraDownloadState) {
     CraDownloadStateComplete = 1,
     CraDownloadStateCancelled = 2,
     CraDownloadStateInterrupted = 3,
+    /// Chrome dropped it from its own list (an extension's chrome.downloads.erase, chrome://downloads' Remove), after
+    /// its last update: Cra's rows go too (GitHub #1382). Only the engine sends it; CEF has no such notice.
+    CraDownloadStateRemoved = 4,
 };
 
 /// What a download's menu asks of it (GitHub #272).
@@ -169,6 +172,9 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// The page's context menu on an image: Capture Image… at `point` (page points from the top
 /// left). Without it the menu has no such item.
 - (void)browser:(CraBrowser *)browser requestsCaptureOfImageAt:(NSPoint)point;
+/// The page's context menu: "Translate to <language>" (GitHub #1201). The app translates the page as Arc's
+/// translate popover does (on the Mac from macOS 15); without it Chromium translates. Engine only.
+- (void)browserRequestsPageTranslation:(CraBrowser *)browser;
 /// A video of this page entered or left Chromium's Picture in Picture window
 /// (whether the page, the user or Cra asked for it).
 - (void)browser:(CraBrowser *)browser didChangePictureInPicture:(BOOL)active;
@@ -216,6 +222,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// sends it; the sidebar player follows it then instead of the audible state.
 - (void)browser:(CraBrowser *)browser didChangeMediaSessionState:(CraMediaSessionState)state controllable:(BOOL)controllable
     NS_SWIFT_NAME(browser(_:didChangeMediaSessionState:controllable:));
+/// The page's call changed (#1054): the microphone or camera state its media session gave
+/// (setMicrophoneActive, setCameraActive), or which call actions it handles (togglemicrophone,
+/// togglecamera, hangup). `Cra.mediaSession` says what they are now. Chrome's framework sends it.
+- (void)browserDidChangeMediaSessionCall:(CraBrowser *)browser;
 /// The page's sound started or stopped as it happened, before the 2 s that `isAudible` and
 /// `browser:didChangeAudible:` hold a quiet page audible.
 - (void)browser:(CraBrowser *)browser didChangeSoundPlaying:(BOOL)playing;
@@ -224,6 +234,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (void)browser:(CraBrowser *)browser didChangeInfoBars:(NSArray<NSDictionary<NSString *, id> *> *)infoBars;
 /// `hasCommittedLoad` changed: the main frame committed, or a new navigation started.
 - (void)browser:(CraBrowser *)browser didChangeCommittedLoad:(BOOL)committed;
+/// The main frame moved to `url` without a new document (pushState, replaceState, a link to #part). `replaced`: the
+/// page changed its own entry's address (replaceState); otherwise it is a page of its own in the tab's history.
+/// Only the Chromium engine reports it.
+- (void)browser:(CraBrowser *)browser didNavigateWithinPageToURL:(NSString *)url replaced:(BOOL)replaced;
 /// The page's main-frame load failed with a net error (ERR_ABORTED, a navigation cut off,
 /// is left out): `url` is the address that failed.
 - (void)browser:(CraBrowser *)browser didFailLoadingURL:(NSString *)url errorCode:(NSInteger)errorCode;
@@ -245,6 +259,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// opens as a target=_blank tab) or Shift-clicked (YES, instead of a new window). Return
 /// YES to show it in a Peek; the page then stays where it is.
 - (BOOL)browser:(CraBrowser *)browser opensPeekForURL:(NSString *)url shiftClick:(BOOL)shiftClick newTab:(BOOL)newTab;
+/// A page that window.open made without noopener, and that its opener holds on to, asks for a new tab in front (the
+/// engine only; WebKit keeps every window.open a pop-up). YES keeps it a pop-up of its own (popupHostForURL) instead of
+/// asking opensPeekForURL, which would drop it for a Peek or a load in place (Dropbox's Print in a Little Window, #1335).
+- (BOOL)browser:(CraBrowser *)browser keepsOpenedPageForURL:(NSString *)url;
 /// Arc's "Open Little Arc when clicking on links with ⌥⌘ held": a link the user clicked asks for Chromium's
 /// split view or a background tab. `clickModifiers` (AppKit's flags) and `clickAge` (seconds, -1 when none)
 /// are the page's last click or Return, as for a download. Return YES to show it in a Little Window; the page
@@ -466,6 +484,16 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Chrome's external protocol dialog keeps it: that origin then opens the app without asking (GitHub #785). Only an
 /// origin Chrome may remember (appLinkOriginIsRememberable). Engine only; the CEF bridge does nothing.
 - (void)allowAppLinkScheme:(NSString *)scheme fromOrigin:(NSString *)origin NS_SWIFT_NAME(allowAppLink(scheme:fromOrigin:));
+/// Install Page as App… (Discussion #470): reads what installing this page as an app of its own would make, on the
+/// main queue: name (the manifest's, else the page's title), startURL, scope, hasManifest (NO for a site installed from
+/// its title and icon, as Safari's Add to Dock does) and icon (PNG data), or nil when it can't be installed. The
+/// install waits for -finishAppInstallNamed:. Engine only; the CEF bridge answers nil.
+- (void)prepareAppInstall:(void (^)(NSDictionary<NSString *, id> *_Nullable info))completion
+    NS_SWIFT_NAME(prepareAppInstall(_:));
+/// Installs it under `name` (nil cancels) in a window of its own and writes its launcher to ~/Applications/Cra Apps
+/// (+launchApp:profilePath: opens it). `completion` gets the app's id, or nil.
+- (void)finishAppInstallNamed:(nullable NSString *)name completion:(void (^)(NSString *_Nullable appID))completion
+    NS_SWIFT_NAME(finishAppInstall(named:completion:));
 - (void)executeJavaScript:(NSString *)script;
 /// Asks the page for its background colour again (-browser:didReportBackgroundColor:);
 /// pages can switch themes without a load.
@@ -705,6 +733,9 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// A system zone's block freed while that zone is out of the zone table, as PartitionAlloc moving its zone first at
 /// load leaves it (crash-allocator-zone-swap-race). Says what happened.
 + (NSString *)debugFreeWhileDefaultZoneMoves;
+/// A file stream let go with its file open, and the task that would close it deleted unrun, as the thread pool does at
+/// quit (crash-quit-file-guard: macOS killed Cra for closing a descriptor the stream guarded). Says what happened.
++ (NSString *)debugFileStreamCloseDropped;
 /// Shared extensions (GitHub discussion #595): by profile folder name ("Default", "Profile <id>"), the extensions Cra
 /// keeps installed there. Chrome can't remove them then (chrome://extensions has no Remove, chrome.management.uninstall
 /// and the Web Store's "Remove from Chrome" are refused) and chrome://extensions says "Managed by Cra". Replaces the
@@ -741,6 +772,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Puts a profile's pref back to Chromium's default (PrefService::ClearPref). NO when the profile hasn't
 /// loaded, a policy holds the pref, or Chromium has no pref of that name.
 + (BOOL)resetPreference:(NSString *)name forProfile:(nullable NSString *)profilePath;
+/// The sites a profile lets open a kind of link (navigator.registerProtocolHandler: Gmail for mailto:, GitHub #1103),
+/// as chrome://settings/handlers lists them: the allowed ones by scheme, then the ones turned down. Each row: scheme,
+/// url (the site's address, %s for the link), host, isDefault (links of that kind go to it), blocked (turned down: it
+/// doesn't ask again). nil profilePath is Default. Empty when the profile hasn't loaded, and on CEF.
++ (NSArray<NSDictionary<NSString *, id> *> *)linkHandlersForProfile:(nullable NSString *)profilePath;
+/// Forgets a row of linkHandlersForProfile: an allowed site stops opening that kind of link, a turned-down one may ask
+/// again. NO when the profile hasn't loaded or the row isn't there, and on CEF.
++ (BOOL)removeLinkHandler:(NSString *)scheme url:(NSString *)url blocked:(BOOL)blocked
+              profilePath:(nullable NSString *)profilePath NS_SWIFT_NAME(removeLinkHandler(_:url:blocked:profilePath:));
 /// The profile's Chromium history (nil profilePath is Default) searched for `text`, as Arc's command bar asks
 /// the profile's HistoryService (GitHub #730): every page whose title or address has a word starting with each
 /// typed word, the most recently visited first, at most `maxCount`. Each row: url, title, visitCount, typedCount,
@@ -755,8 +795,21 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;
+/// The sites installed as apps in a loaded profile (nil is Default): id, name, startURL, scope (Discussion #470).
++ (NSArray<NSDictionary<NSString *, id> *> *)installedAppsForProfile:(nullable NSString *)profilePath;
+/// Removes an installed app and its launcher. `completion` (main queue) says whether it went.
++ (void)uninstallApp:(NSString *)appID profilePath:(nullable NSString *)profilePath
+          completion:(void (^)(BOOL removed))completion;
+/// Asked for a link clicked in an installed app's window to a page outside the app (url, the app's scope, its profile
+/// folder): YES when Cra opened it itself, which stops it in the app. nil keeps every link in the app.
++ (void)setInstalledAppLinkHandler:(nullable BOOL (^)(NSString *url, NSString *scope, NSString *profile))handler;
+/// Opens an installed app in its window. NO when the profile hasn't loaded or has no such app.
++ (BOOL)launchApp:(NSString *)appID profilePath:(nullable NSString *)profilePath;
 /// Called on the main queue with a profile's path once it has loaded (not Default, which loads first).
 + (void)setProfileLoadedHandler:(nullable void (^)(NSString *profilePath))handler;
+/// Scenarios: loads Chrome's System profile, as its profile picker does (Manage profiles, a locked profile); the
+/// completion gets "system" once it has loaded and every observer of new profiles has run.
++ (void)loadSystemProfile:(void (^)(NSString *answer))completion;
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;
@@ -773,8 +826,19 @@ CRA_EXPORT @interface CraApplication : CRA_APPLICATION_SUPERCLASS
 /// `[parent addChildWindow:child ordered:place]` and `[child orderFront:nil]`, with an Objective-C exception AppKit
 /// raises while it orders the windows caught: on a macOS 27.0 beta a remote view threw there as Cra's Picture in
 /// Picture overlay went on, and Cra quit (crash-pip-attach-exception). Swift can't catch it. Returns the exception's
-/// name and reason, or nil when nothing threw. Implemented next to each engine's bridge (ChromiumEngine.m, CraCEF.mm).
+/// name and reason, or nil when nothing threw, also when the throw was caught by the patched addChildWindow below.
+/// Implemented in ChildWindowAttach.m, which both engines build.
 FOUNDATION_EXTERN NSString *_Nullable CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place)
     NS_SWIFT_NAME(craAttachChildWindow(_:_:ordered:));
+
+/// Calls `original`, NSWindow's own `addChildWindow:ordered:`, with an exception AppKit raises while it orders the
+/// parent's group caught, and returns its name and reason (nil when nothing threw). AppKit orders every window of the
+/// group again on each attach; on macOS 27.0 a sheet's remote view (ViewBridge's NSRemoteView, in an open or save
+/// panel) threw there, whichever child was going on, and Cra quit (crash-child-window-attach-exception). The patched
+/// addChildWindow (DockedWindowAccessibility) calls this, so every attach in the process, Chrome's included, is caught.
+/// The child is then the parent's but not on screen.
+FOUNDATION_EXTERN NSString *_Nullable CraCallAttachChildWindow(IMP original, NSWindow *parent, NSWindow *_Nullable child,
+                                                               NSInteger place)
+    NS_SWIFT_NAME(craCallAttachChildWindow(_:_:_:_:));
 
 NS_ASSUME_NONNULL_END

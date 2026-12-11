@@ -77,10 +77,22 @@ scripts/fetch-sparkle.sh
 # The link step gets the SDK as -isysroot, or Cra records SDK 14.0 and gets macOS 14's windows (#876).
 # check-sdk-version.sh below fails the build if any of Cra's own binaries still says otherwise.
 source scripts/swift-sdk-args.sh
-SWIFT_ARGS+=("${SWIFT_SDK_ARGS[@]}")
+SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
+[ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
+# Debug builds skip most of the Cra module nothing imports (scripts/slim-app-module.sh).
+if [ "$CONFIG" = debug ]; then source scripts/slim-app-module.sh; slim_app_module; fi
+# Debug builds decide what to compile again by each source's bytes, not its date: after a checkout, a branch switch or
+# CI restoring the last run's folder onto a fresh clone, only the files that really changed compile (every source
+# touched: 52 s -> 11 s here). Adding or removing it compiles everything once, as any change of flags does.
+[ "$CONFIG" = debug ] && SWIFT_ARGS+=(-Xswiftc -enable-incremental-file-hashing)
 
 swift build "${SWIFT_ARGS[@]}"
-BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
+# Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
+# <arch>-apple-macosx folder from an earlier toolchain still holds an old Cra (scripts/lint.py swiftpm-bin-guess).
+source scripts/swift-bin-path.sh
+BIN="$(swift_bin_path "${SWIFT_ARGS[@]}")"
+
+clone_tree() { cp -cRp "$1" "$2" 2>/dev/null || ditto "$1" "$2"; }
 
 # Stage the bundle, then sync it into place so the existing From.app directory
 # keeps its identity (LaunchServices otherwise launches duplicate instances).
@@ -117,6 +129,9 @@ cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
 [ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 
+IDENTITY="${CRA_SIGN_IDENTITY:--}"
+REUSE_FW=0
+REUSE_SPARKLE=0
 if [ "$ENGINE" = chromium ]; then
   cp -R resources/scrollbars "$APP/Contents/Resources/scrollbars"
   FW_NAME="Cra Framework"
@@ -133,7 +148,7 @@ if [ "$ENGINE" = chromium ]; then
   done
 else
   FW_NAME="Chromium Embedded Framework"
-  cp -R "$ROOT/$CEF_DIR/Release/$FW_NAME.framework" "$APP/Contents/Frameworks/"
+  clone_tree "$ROOT/$CEF_DIR/Release/$FW_NAME.framework" "$APP/Contents/Frameworks/$FW_NAME.framework"
 fi
 
 
@@ -183,6 +198,8 @@ for exe in "$APP/Contents/MacOS/$EXE" "$APP"/Contents/Frameworks/*.app/Contents/
   [ -e "$exe" ] || continue
   lipo "$exe" -verify_arch "$ARCH" || { echo "$exe has no $ARCH code: $(lipo -archs "$exe")" >&2; exit 1; }
 done
+# Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
+CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
 scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$DOCK_TILE/Contents/MacOS/CraDockTile"
 # No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
@@ -222,7 +239,6 @@ done
 # "Developer ID Application: …" identity for a distributable build with the
 # hardened runtime, timestamps and the CEF entitlements. scripts/release.sh
 # then notarizes the result.
-IDENTITY="${CRA_SIGN_IDENTITY:--}"
 sign() {  # sign <path> [entitlements]
   local target="$1" ent="${2:-}"
   if [ "$IDENTITY" = "-" ]; then
@@ -233,26 +249,49 @@ sign() {  # sign <path> [entitlements]
     codesign "${args[@]}" "$target"
   fi
 }
-FW="$APP/Contents/Frameworks/$FW_NAME.framework"
-# The slash: Chrome's framework is versioned, Libraries is a symlink to Versions/<version>/Libraries, and find
-# doesn't descend a symlinked start point (CEF's flat framework had a real folder).
-find "$FW/Libraries/" -name '*.dylib' -print0 2>/dev/null | while IFS= read -r -d '' lib; do sign "$lib"; done
-if [ "$ENGINE" = chromium ]; then
-  # Chrome's helpers and tools inside the framework, before the framework itself.
-  for h in "$FW"/Versions/Current/Helpers/*; do
-    case "$h" in
-      *.app) sign "$h" "$ROOT/resources/CraHelper.entitlements" ;;  # pages, GPU, utilities: JIT and devices
-      *) sign "$h" ;;                                               # crashpad handler, app-mode loader
-    esac
+SIGN_MAX=$([ "$IDENTITY" = "-" ] && sysctl -n hw.ncpu || echo 4)
+SIGN_PIDS=()
+sign_bg() {
+  while [ "${#SIGN_PIDS[@]}" -ge "$SIGN_MAX" ]; do
+    wait "${SIGN_PIDS[0]}"
+    SIGN_PIDS=("${SIGN_PIDS[@]:1}")
   done
-fi
-sign "$FW"
+  sign "$@" &
+  SIGN_PIDS+=($!)
+}
+sign_wait() {
+  local pid
+  for pid in "${SIGN_PIDS[@]+"${SIGN_PIDS[@]}"}"; do wait "$pid"; done
+  SIGN_PIDS=()
+}
+FW="$APP/Contents/Frameworks/$FW_NAME.framework"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
-sign "$SPARKLE/Versions/B/Autoupdate"
-sign "$SPARKLE/Versions/B/Updater.app"
-sign "$SPARKLE"
-for h in "$APP"/Contents/Frameworks/*.app; do if [ -e "$h" ]; then sign "$h" "$ROOT/resources/CraHelper.entitlements"; fi; done
-sign "$DOCK_TILE"
+# Wave 1: independent innermost Mach-Os and helpers.
+if [ "$REUSE_FW" = 0 ]; then
+  # The slash: Chrome's framework is versioned, Libraries is a symlink to Versions/<version>/Libraries, and find
+  # doesn't descend a symlinked start point (CEF's flat framework had a real folder).
+  while IFS= read -r -d '' lib; do sign_bg "$lib"; done < <(find "$FW/Libraries/" -name '*.dylib' -print0 2>/dev/null)
+  if [ "$ENGINE" = chromium ]; then
+    # Chrome's helpers and tools inside the framework, before the framework itself.
+    for h in "$FW"/Versions/Current/Helpers/*; do
+      case "$h" in
+        *.app) sign_bg "$h" "$ROOT/resources/CraHelper.entitlements" ;;  # pages, GPU, utilities: JIT and devices
+        *) sign_bg "$h" ;;                                               # crashpad handler, app-mode loader
+      esac
+    done
+  fi
+fi
+if [ "$REUSE_SPARKLE" = 0 ]; then
+  sign_bg "$SPARKLE/Versions/B/Autoupdate"
+  sign_bg "$SPARKLE/Versions/B/Updater.app"
+fi
+for h in "$APP"/Contents/Frameworks/*.app; do if [ -e "$h" ]; then sign_bg "$h" "$ROOT/resources/CraHelper.entitlements"; fi; done
+sign_bg "$DOCK_TILE"
+sign_wait
+# Wave 2: enclosing frameworks (after their inner dylibs/helpers are signed).
+if [ "$REUSE_FW" = 0 ]; then sign_bg "$FW"; fi
+if [ "$REUSE_SPARKLE" = 0 ]; then sign_bg "$SPARKLE"; fi
+sign_wait
 # Passkeys need entitlements only a provisioning profile can grant: the Touch ID
 # keychain group ("<app id>.webauthn", scripts/cef-patches) and, once Apple approves
 # it, iCloud Keychain (web-browser.public-key-credential). With
@@ -271,8 +310,18 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
   cp "$ROOT/resources/Cra.entitlements" "$APP_ENTITLEMENTS"
   $PB -c "Add :com.apple.application-identifier string $APP_ID" \
       -c "Add :com.apple.developer.team-identifier string ${APP_ID%%.*}" "$APP_ENTITLEMENTS"
+  # The keychain groups Chrome's own signature claims, under Cra's app id (the engine's branding names Cra's team
+  # and bundle id): Touch ID passkeys (.webauthn, webauthn-keychain-access-group.patch), Google Password Manager
+  # passkeys' device keys (.webauthn-uvk, EnclaveManager), device-bound sign-in keys (.unexportable-keys) and
+  # Secure Payment Confirmation (.secure-payment-confirmation). Without them those parts of Chromium fail on the
+  # keychain. Ardia claims the same; the profile grants "<team>.*".
   if $PB -c "Print :Entitlements:keychain-access-groups" "$PROFILE" >/dev/null 2>&1; then
-    $PB -c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $APP_ID.webauthn" "$APP_ENTITLEMENTS"
+    $PB -c "Add :keychain-access-groups array" "$APP_ENTITLEMENTS"
+    i=0
+    for group in webauthn webauthn-uvk unexportable-keys secure-payment-confirmation; do
+      $PB -c "Add :keychain-access-groups:$i string $APP_ID.$group" "$APP_ENTITLEMENTS"
+      i=$((i + 1))
+    done
   fi
   if [ "$($PB -c "Print :Entitlements:com.apple.developer.web-browser.public-key-credential" "$PROFILE" 2>/dev/null)" = true ]; then
     $PB -c "Add :com.apple.developer.web-browser.public-key-credential bool true" "$APP_ENTITLEMENTS"
@@ -314,21 +363,28 @@ if [ "$IDENTITY" != "-" ]; then
   TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
   unsigned=0
   while IFS= read -r -d '' bin; do
-    file -b "$bin" | grep -q '^Mach-O' || continue
     info="$(codesign -dv --verbose=2 "$bin" 2>&1)"
     if ! grep -q "^TeamIdentifier=$TEAM$" <<<"$info" || ! grep -q '^Timestamp=' <<<"$info"; then
       echo "Not signed for notarization (team $TEAM and a secure timestamp): ${bin#"$APP"/}" >&2
       unsigned=1
     fi
-  done < <(find "$APP" -type f -print0)
+  done < <(scripts/macho-files.sh "$APP")
   [ "$unsigned" = 0 ] || exit 1
 fi
 
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-mkdir -p "$FINAL_APP"
-rsync -a --delete "$APP/" "$FINAL_APP/"
 "$LSREGISTER" -u "$APP" >/dev/null 2>&1 || true
-rm -rf "$STAGE"
+if [ -d "$FINAL_APP" ]; then
+  # Keep the existing Cra.app directory inode so LaunchServices doesn't launch duplicate instances.
+  # The old contents move aside first, so the app is without them only between two renames.
+  mv "$FINAL_APP/Contents" "$STAGE/old-contents"
+  mv "$APP/Contents" "$FINAL_APP/Contents"
+else
+  mv "$APP" "$FINAL_APP"
+fi
+# The stage (with the old app, ~450 MB) is deleted in the background: nothing reads it again.
+trap - EXIT
+rm -rf "$STAGE" </dev/null >/dev/null 2>&1 &
 "$LSREGISTER" -u "$FINAL_APP" >/dev/null 2>&1 || true
 echo "Built $FINAL_APP"
 

@@ -30,3 +30,4 @@ from://open?url=${ORIGIN}/loading-light.html
 wait 4
 from://debug?windowState=edge-toolbar-light
 expect-log window state edge-toolbar-light: main0 .* fills=1 .* loading=0,0,132x10 ink=dark shown=1 phase=loading
+cra://action/appearanceAutomatic

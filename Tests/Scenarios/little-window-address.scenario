@@ -1,7 +1,7 @@
 # The Little Window's address pill reads the host only, and a page that isn't served over https shows
 # Arc's open padlock in place of the magnifier, except while the window waits for the page's first
 # response (#330). The fixture pages are http on 127.0.0.1; ${STALL} takes the connection and never
-# answers.
+# answers. The readout's fields after behind= (over=, since #646) are not this scenario's.
 budget rss=700 stalls50=20
 seed settings.json {"toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
 pace 0.5

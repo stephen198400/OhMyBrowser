@@ -5,13 +5,21 @@
 #   scripts/test.sh core      only Packages/CraCore (swift test)
 # A new harness is one more `suite` line below.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
-failed=()
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/cra-test-sh.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+# Most suites wait (on launches, the file coordinator, a clock) more than they compute: 8 at once ran the whole list in
+# 67 s on the M2 Max where 4 took 94 s, and 12 no faster than 8 (6 Dec 2026).
+JOBS="${CRA_TEST_JOBS:-$(sysctl -n hw.ncpu)}"
+[ "$JOBS" -gt 8 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=8
+# Each `suite` line only lists the suite; scripts/suites.py runs them, JOBS at a time, longest first, and the
+# on-screen ones (scripts/coverage.py's SERIAL) one at a time beside them.
+LIST="$WORK/suites"
+: > "$LIST"
 suite() {
   local name="$1"; shift
-  echo "==> $name"
-  if ! "$@"; then failed+=("$name"); fi
+  { printf '%s' "$name"; printf '\x1f%s' "$@"; printf '\n'; } >> "$LIST"
 }
 
 suite "CraCore" swift test --package-path Packages/CraCore
@@ -25,11 +33,22 @@ suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Web features check" python3 Tests/test_web_features.py
 suite "Harness list" python3 Tests/test_harnesses.py
+suite "CI workflow" python3 Tests/test_ci_workflow.py
+suite "Test runner (scripts/suites.py)" python3 Tests/test_suites.py
+suite "Discord release post" python3 Tests/test_discord_release.py
+suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
+suite "Mach-O files (one file call)" scripts/test-macho-files.sh
+suite "Install app (CRA_INSTALL_DIR)" scripts/test-install-app.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
+suite "Release entitlements (passkeys, sync)" scripts/test-entitlements.sh
+suite "SwiftPM bin folder, asked once" scripts/test-swift-bin-path.sh
 suite "Dev app (dev.sh on the engine)" scripts/test-dev-app.sh
 suite "Back-deployed Date operators (crash-date-compare-27-2-beta)" scripts/test-weak-imports.sh
+suite "Scenario files" scripts/test-scenario-files.sh
+suite "Scenario helpers, built once" scripts/test-scenario-helper.sh
+suite "Scenario runs stop when the Mac starts no Cra" scripts/test-scenario-wedge.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
 suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
@@ -79,8 +98,5 @@ if [ "${1:-}" != core ]; then
   suite "Lint" scripts/lint.py
 fi
 
-if [ ${#failed[@]} -gt 0 ]; then
-  printf 'Failed: %s\n' "${failed[@]}"
-  exit 1
-fi
-echo "All tests passed."
+# Without `core`, CraCore's library for the harnesses builds once, as the first suite (scripts/harness-cracore.sh).
+python3 -I scripts/suites.py "$LIST" "$JOBS" $([ "${1:-}" != core ] && echo --library)

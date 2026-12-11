@@ -39,6 +39,7 @@ final class SidebarView: NSView {
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
+    /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
 
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
@@ -48,20 +49,46 @@ final class SidebarView: NSView {
                                        userInfo: ["sidebarHover": true]))
     }
     override func mouseEntered(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = true } else { super.mouseEntered(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(true) } else { super.mouseEntered(with: event) }
     }
     override func mouseExited(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = false } else { super.mouseExited(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(false) } else { super.mouseExited(with: event) }
     }
-    /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
-    func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
-        topBar.sidebarHovered = on
+    /// The line above Today shows ↓ Clear on the same hover, in every list of this window but a Spaces card's (Arc).
+    private func setPointerInSidebar(_ on: Bool) {
+        pointerOver = on
+        refreshHoverControls()
+    }
+    private var pointerOver = false
+    /// The hover-only controls follow SidebarHover: the pointer over a docked sidebar, the whole time a floating one is
+    /// out, which the pointer brought out from the window's edge (#1331).
+    private func refreshHoverControls() {
+        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: window is FloatingSidebarPanel)
+        topBar.sidebarHovered = shown
+    }
+    // Into the floating panel or back into the window (⌘S, or the panel going in): no exit comes for the window the
+    // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let w = window {
+            pointerOver = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+        } else {
+            pointerOver = false
+        }
+        refreshHoverControls()
+    }
+    /// For scenarios: the pointer over the sidebar, away from the URL field (#942), or off it; nil leaves the pointer
+    /// where it is (#1331). What the field shows then.
+    func debugSidebarHover(_ on: Bool?) -> [ToolbarComposition.Item]? {
+        if let on { setPointerInSidebar(on) }
         layoutSubtreeIfNeeded()
         return topBar.debugShownItems
     }
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
+    var debugURLFieldShows: String { topBar.debugURLFieldShows }
+    var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     var isEditingAddress: Bool { topBar.isEditingAddress }
@@ -227,6 +254,11 @@ final class SidebarView: NSView {
     var debugPlayerFill: String { player.debugFillHex }
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
+    /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
+    var debugAgentCards: [String] { player.debugAgentCards }
+    func debugClickAgentCard() { player.debugClickAgentCard() }
+    func debugTakeOverAgentCard() { player.debugTakeOverAgentCard() }
+    var debugAgentCardHits: String { player.debugAgentCardHits }
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -579,6 +611,14 @@ final class SidebarTopBarView: NSView {
             + "row= " + downloads.debugState
     }
     var debugURLFieldState: String { pill.isHidden ? "hidden" : pill.editingText.map { "editing \($0)" } ?? "not editing" }
+    /// Scenarios (#1148): what the field reads.
+    var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
+
+    /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
+    var debugURLFieldLook: String {
+        layoutSubtreeIfNeeded()
+        return pill.isHidden ? "hidden" : pill.debugLook
+    }
 
     private var syncQueued = false
 
@@ -660,16 +700,17 @@ final class SidebarTopBarView: NSView {
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
         if compact, let peek {
             // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
-            let host = URL(string: peek.url)?.host ?? ""
-            let text = peek.url.isEmpty ? "Search or Enter URL…"
-                : host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
+            let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
+            let text = host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
                       editInPlace: store.settings.editAddressInPlace, peek: true)
             pill.onTranslate = {}
         } else if compact {
             let url = tab?.tab?.url ?? ""
-            let host = URL(string: url)?.host ?? ""
-            let text = tab == nil ? "Search or Enter URL…" : (host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: ""))
+            // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
+            let host = IDNDisplay.host(URL(string: url)?.host ?? "")
+            // With no tab the field reads its placeholder instead (SidebarAddressField).
+            let text = host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: "")
             let ext = ExtensionStore.shared
             let profile = tab.map { store.profileDirectoryName(item: $0.id) }
                 ?? store.profileDirectoryName(space: store.focusedSpaceID(window: ui.windowID))
@@ -691,9 +732,12 @@ final class SidebarTopBarView: NSView {
             pill.show(text: text, url: url, hasTab: tab != nil, colors: colors, active: active,
                       pinned: pinned, protectedMedia: tab.flatMap { ui.navState(for: $0.id).protectedMedia },
                       translate: line,
+                      reader: (tab.map { ui.navState(for: $0.id).reader } ?? .none).shown(store.settings.showReaderButton),
                       tabID: tab?.id,
                       // An empty split pane has no address: the bar's "Search or Enter URL…" fills it.
-                      editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true)
+                      editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true,
+                      // ⌃Space gave the field the keys: it reads its search placeholder (SidebarKeyRing, #1387).
+                      searching: ui.keyRing != nil)
             let tabID = tab?.id
             pill.onTranslate = { [weak self] in
                 guard let self, let tabID else { return }
@@ -799,6 +843,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var pinsProfile = "Default"
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
+    /// The magnifier before "Search..." while there's no page (#1400).
+    private let glass = SidebarFieldGlass()
+    private var textLeading: CGFloat = 12
     private let tip: ArcTooltipAnchorView
     private var accessories: [NSView] = []
     /// What each of `accessories` is, in order.
@@ -809,6 +856,22 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var url = ""
     /// The address the field stands for (its tip), for scenarios.
     var shownURL: String { url }
+    /// What the field reads, for scenarios (#1148).
+    var shownText: String { label.stringValue }
+    /// Scenarios (#1400): the text, the magnifier's middle ("-" without one), where the text starts, whether it
+    /// is drawn whole, and its ink.
+    var debugLook: String {
+        layoutSubtreeIfNeeded()
+        let fmt = { (v: CGFloat) in String(format: "%g", Double(v)) }
+        let drawn = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? .systemFont(ofSize: 13)]).width
+        let ink = label.textColor?.usingColorSpace(.sRGB)
+        let weights: [(String, NSFont.Weight)] = [("regular", .regular), ("medium", .medium), ("semibold", .semibold), ("bold", .bold)]
+        let font = label.font ?? NSFont.systemFont(ofSize: 13)
+        let weight = weights.first { NSFont.systemFont(ofSize: font.pointSize, weight: $0.1) == font }?.0 ?? "other"
+        return "text=\(label.stringValue) glass=\(glass.isHidden ? "-" : fmt(glass.frame.midX)) textX=\(fmt(label.frame.minX + SidebarText.inset)) "
+            + "fits=\(drawn <= label.frame.width - 2 * SidebarText.inset ? 1 : 0) weight=\(weight) "
+            + "ink=\((ink?.redComponent ?? 0) > 0.5 ? "white" : "black") \(String(format: "%.2f", Double(ink?.alphaComponent ?? 0)))"
+    }
     private var tabID: UUID?
     /// Settings ▸ Tabs "Edit the address in place" (#344): a click edits in place.
     private var editInPlace = false
@@ -854,6 +917,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         layer?.cornerCurve = .continuous
         label.lineBreakMode = .byTruncatingMiddle
         addSubview(label)
+        glass.isHidden = true
+        layer?.addSublayer(glass)
         translateLine.isHidden = true
         tip.followsCursor = true
         tip.autoresizingMask = [.width, .height]
@@ -888,7 +953,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     func show(text: String, url: String, hasTab: Bool, colors: SidebarColors, active: Bool,
               pinned: [(String, String, NSImage?)], protectedMedia: String? = nil, translate: String? = nil,
-              tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false) {
+              reader: ToolbarComposition.ReaderButton = .none,
+              tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false, searching: Bool = false) {
         // Another tab, or the option turned off, ends the edit; the same tab loading keeps it. A Peek
         // passes its own id, so the field going over to it, or back to the tab, ends an edit too (#648).
         if field != nil, tabID != editingTab || !editInPlace { endEditing(commit: false) }
@@ -898,6 +964,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.tabID = tabID
         field?.textColor = colors.textPrimary
         self.protectedMedia = protectedMedia
+        self.reader = reader
         translateLine.isHidden = translate == nil
         translateLine.title = translate ?? ""
         translateLine.ink = colors.textPrimary.withAlphaComponent(CGFloat(TranslateURLLine.lineInk))
@@ -905,9 +972,21 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
-        label.stringValue = text
-        // With the translate line the address takes the field's secondary ink (Arc, #942).
-        label.textColor = !hasTab ? colors.textTertiary : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : colors.textPrimary
+        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching)
+        label.stringValue = reads.text
+        label.font = .systemFont(ofSize: 13, weight: reads.textIsMedium ? .medium : .regular)
+        textLeading = CGFloat(reads.textLeading)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glass.isHidden = !reads.showsGlass
+        effectiveAppearance.performAsCurrentDrawingAppearance { glass.strokeColor = colors.textTertiary.cgColor }
+        CATransaction.commit()
+        let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
+        let placeholder = (tone.white ? NSColor.white : NSColor.black).withAlphaComponent(tone.alpha)
+        // A page's address is dim on a dark space, as Arc's (#1397); with the translate line it takes the field's
+        // secondary ink (Arc, #942).
+        let address = SidebarTones.address(dark: colors.isDark).map { (($0.white ? NSColor.white : NSColor.black)).withAlphaComponent($0.alpha) }
+        label.textColor = !hasTab || searching ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()
@@ -922,6 +1001,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var pinsInField = true
     /// A WebKit page's service: the pins dim and say why (docs/protected-media.md).
     private var protectedMedia: String?
+    /// Reader's button (#1202): the page has an article, or Reader shows.
+    private var reader = ToolbarComposition.ReaderButton.none
 
     /// Arc's URL-bar accessories (ToolbarComposition.urlFieldAccessories): pinned extensions
     /// (while they leave the address room), Copy Link, then the Site Control Center's sliders,
@@ -933,7 +1014,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard showAccessories, hasTab, field == nil, let m = model, let actions else { needsLayout = true; return }
         pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
-        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width)
+        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width, reader: reader)
         for item in showsPeek ? PeekAddress.fieldAccessories(items) : items {
             switch item {
             case .pinnedExtension(let id):
@@ -959,6 +1040,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 copy.active = m.active
                 accessories.append(copy)
+            case .reader(let open):
+                let tab = tabID
+                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: .regular,
+                                           help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
+                r.active = m.active
+                accessories.append(r)
             case .extensions:
                 let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: .regular, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
@@ -994,7 +1081,13 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             right -= 28
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
         }
-        let x: CGFloat = 12
+        let x = textLeading
+        let box = CGFloat(SidebarAddressField.glassBox), centre = CGFloat(SidebarAddressField.glassCentre)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glass.frame = backingAlignedRect(NSRect(x: centre - box / 2, y: (h - box) / 2, width: box, height: box), options: .alignAllEdgesNearest)
+        glass.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
         let lh = label.intrinsicContentSize.height
         let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
@@ -1035,7 +1128,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// developer bar's address does (ToolbarURLButton.beginEditing). The buttons step aside.
     func beginEditing() {
         guard field == nil, let window else { return }
-        let f = NSTextField(string: url)
+        // Edited as read: a Cyrillic host in Cyrillic (#1148). Chromium encodes it again when it goes.
+        let f = NSTextField(string: IDNDisplay.url(url))
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
@@ -1117,6 +1211,24 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         }
         return true
     }
+}
+
+/// The URL field's magnifier (#1400): Arc's short-handled magnifier (SidebarAddressField), stroked in the field's
+/// tertiary ink. A layer, not a view, so a click on it is a click on the field.
+private final class SidebarFieldGlass: CAShapeLayer {
+    override init() {
+        super.init()
+        // SidebarAddressField measures from the top left, as the pill's flipped layer does.
+        let side = CGFloat(SidebarAddressField.glassBox)
+        path = ArcGlassImage.path(side: side)
+        fillColor = nil
+        lineWidth = ArcGlassImage.stroke(side: side)
+        lineCap = .round
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+
+    required init?(coder: NSCoder) { fatalError() }
 }
 
 /// The URL field's "Translation Available" line (#310): plain text, Arc's 80 % ink, underlined while
@@ -1248,6 +1360,7 @@ final class SpaceDockView: NSView {
         addSubview(settings)
         addSubview(library)
         addSubview(plus)
+        ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
         sync()
     }
 
@@ -1283,9 +1396,11 @@ final class SpaceDockView: NSView {
         let url = selected.flatMap { store.item($0)?.tab?.url }.flatMap(URL.init(string:))
         let canBoost = ["http", "https"].contains(url?.scheme?.lowercased() ?? "") && url?.host != nil
         let canSplit = selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false
+        // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
+        let cards = store.settings.folderCards
         let entries: [(String, String, String, Bool)] = [
             ("newSpace", "New Space", "plus.rectangle.on.rectangle", true),
-            ("newFolder", "New Folder", "folder", true),
+            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? "rectangle.stack" : "folder", true),
             ("newEasel", "New Easel", "scribble", true),
             ("newBoost", "New Boost", "paintbrush.pointed", canBoost),
             ("addSplitView", "New Split", "rectangle.split.2x1", canSplit),
@@ -1305,7 +1420,17 @@ final class SpaceDockView: NSView {
         syncQueued = false
         var spaces: [Space] = []
         var pending: SpaceCreationDraft?
+        var agentTabs: Set<UUID> = []
+        var agentNames: [UUID: String] = [:]
+        var spaceFaces = false
         withObservationTracking {
+            // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
+            // works in.
+            spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
+            if spaceFaces {
+                agentTabs = ui.agentTabIDs
+                agentNames = ui.agentNames
+            }
             colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
@@ -1359,6 +1484,14 @@ final class SpaceDockView: NSView {
             }()
             c.show(icon: s.icon, title: s.title)
         }
+        // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
+        let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
+        for s in spaces {
+            let tabs = agentTabs.filter { store.spaceID(ofItem: $0) == s.id }
+            let tip = withAgents.contains(s.id)
+                ? MCPAgentPresence.spaceFaceTip(agents: tabs.compactMap { agentNames[$0] }, tabs: tabs.count, space: s.title) : nil
+            cells[s.id]?.showAgent(tip)
+        }
         order = ids
         refreshCells()
         needsLayout = true
@@ -1367,7 +1500,7 @@ final class SpaceDockView: NSView {
     /// What each cell draws and how wide, and whether the Library and "+" buttons show, for a scenario.
     var debugLine: String {
         let ws = cellWidths
-        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")@\(String(format: "%g", ws[i]))" }
+        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")\(cells[id]?.agentLabel ?? "")@\(String(format: "%g", ws[i]))" }
         return "\(drawn.joined(separator: " ")) buttons=\(library.isHidden ? 0 : 1)\(plus.isHidden ? 0 : 1)"
     }
 
@@ -1377,7 +1510,7 @@ final class SpaceDockView: NSView {
         hovered = cells.first { $0.value === cell }?.key
         // The readout the space-dots-hover scenario checks: what each cell draws, at what width.
         let ws = cellWidths
-        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")@\(String(format: "%g", ws[i]))" }
+        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")\(cells[id]?.agentLabel ?? "")@\(String(format: "%g", ws[i]))" }
         let order = order
         let place = { (id: UUID?) in id.flatMap { order.firstIndex(of: $0) }.map { "\($0 + 1)" } ?? "-" }
         CraLog.note("space dock: hovered \(place(hovered)), wide \(place(wide)): \(drawn.joined(separator: " "))")
@@ -1409,6 +1542,39 @@ final class SpaceDockView: NSView {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
                        wide: id == wide, squeezed: squeezed, colors: colors, animated: animated)
         }
+        updateSwipeInk()
+    }
+
+    private func spaceSwipeChanged() {
+        // endSpaceSwipe commits the new Space before sending the final offset and flushing the
+        // page's settle to Core Animation. The dock's store observation is queued: light the
+        // committed Space now, rather than letting the old one reappear for that frame.
+        if !ui.spaceSwipeTracking, !creating, ui.libraryPage == nil {
+            let committed = store.focusedSpace(window: ui.windowID)
+            if committed.id != focused, order.contains(committed.id) {
+                focused = committed.id
+                colors = SidebarColors(committed.theme.palette)
+                refreshCells()
+                needsLayout = true
+                return
+            }
+        }
+        updateSwipeInk()
+    }
+
+    /// Only the two participating glyphs change ink; their marks, widths and hit targets stay put.
+    private func updateSwipeInk() {
+        let index = focused.flatMap { order.firstIndex(of: $0) }
+        let swipe = !creating && reorder == nil && ui.spaceSwipeTracking && ui.libraryPage == nil
+            ? index.flatMap { SpaceDock.swipeInk(from: $0, count: order.count, offset: ui.spaceSwipe) } : nil
+        for (i, id) in order.enumerated() {
+            let ink = swipe.flatMap { swipe -> CGFloat? in
+                if i == index { return 1 - swipe.progress }
+                if i == swipe.neighbor { return swipe.progress }
+                return nil
+            }
+            cells[id]?.setSwipeInk(ink)
+        }
     }
 
     /// The room between the Library and + buttons. The strip is centred, so it gives up the
@@ -1426,6 +1592,12 @@ final class SpaceDockView: NSView {
     /// Scenarios (cra://debug?spaceDock=<label>): what each cell of the window's dock draws, at what width.
     static func debugLine(ui: SidebarUIState) -> String? {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
+    }
+
+    /// The rendered icon opacity (or dot opacity), in dock order, for a held-swipe scenario.
+    static func debugInk(ui: SidebarUIState) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
+        return dock.order.compactMap { dock.cells[$0]?.debugInk }.joined(separator: " ")
     }
 
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
@@ -1630,11 +1802,18 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
     }
     private var title = ""
+    /// Mark in the sidebar ▸ Face on the space (Discussion #1123): an agent works in one of the space's tabs; the tip
+    /// says who and in how many.
+    private var agentTip: String?
+    private var agentFace: AgentFaceView?
+    /// Scenarios (cra://debug?spaceDock): " agent" on a cell that wears the face.
+    var agentLabel: String { agentTip == nil ? "" : "+agent" }
     private var selected = false
     private var colors = SidebarColors()
     private var state: (Bool, Bool, Bool)?
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
+    private var swipeInk: CGFloat?
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
         self.spaceID = spaceID
@@ -1705,13 +1884,46 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
-        dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
-            .withAlphaComponent(SpaceDock.dotAlpha(dark: colors.isDark, lit: lit)).cgColor
-        emojiHolder.alphaValue = lit ? 1 : 0.45
         symbol.contentTintColor = colors.textPrimary
-        emojiHolder.layer?.filters = lit ? nil : [CIFilter(name: "CIColorControls", parameters: ["inputSaturation": 0.2])!]
+        refreshInk()
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed))
+    }
+
+    func setSwipeInk(_ ink: CGFloat?) {
+        guard swipeInk != ink else { return }
+        swipeInk = ink
+        refreshInk(immediate: true)
+    }
+
+    private func refreshInk(immediate: Bool = false) {
+        let ink = swipeInk ?? (lit ? 1 : 0)
+        if emojiHolder.isHidden {
+            let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
+            let full = SpaceDock.dotAlpha(dark: colors.isDark, lit: true)
+            dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
+                .withAlphaComponent(dim + (full - dim) * ink).cgColor
+        } else {
+            // The samples already describe the animation. Do not have Core Animation lag behind the fingers.
+            if immediate {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+            }
+            emojiHolder.alphaValue = 0.45 + 0.55 * ink
+            emojiHolder.layer?.filters = ink == 1 ? nil : [
+                CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])!
+            ]
+            if immediate { CATransaction.commit() }
+        }
+    }
+
+    var debugInk: String {
+        if emojiHolder.isHidden {
+            return String(format: "dot=%.3f", dot.backgroundColor?.alpha ?? 0)
+        }
+        let saturation = emojiHolder.layer?.filters?.first
+            .flatMap { ($0 as? CIFilter)?.value(forKey: kCIInputSaturationKey) as? NSNumber }?.doubleValue ?? 1
+        return String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
     }
 
     private func showSymbol(_ name: String?) {
@@ -1758,6 +1970,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
             dot.cornerRadius = d / 2
             dot.position = CGPoint(x: bounds.midX, y: bounds.midY)
         }
+        // The agent's face on the space's icon, at its top right (Face on the space).
+        if let face = agentFace, !face.isHidden {
+            let side = face.frame.width > 0 ? face.frame.width : 12
+            face.frame = NSRect(x: bounds.maxX - side + 2, y: bounds.maxY - side + 2, width: side, height: side)
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -1799,7 +2016,20 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     // Arc's tip: the space's name, its profile in a pill, then Go to Space N's keys for the
     // space's place in the order (⌃1–⌃9, the user's own if rebound; none past the ninth).
-    var text: String { title }
+    var text: String { agentTip ?? title }
+
+    func showAgent(_ tip: String?) {
+        guard tip != agentTip else { return }
+        agentTip = tip
+        if tip != nil, agentFace == nil {
+            let face = AgentFaceView(side: 8, ownsPointer: false)
+            addSubview(face)
+            agentFace = face
+        }
+        agentFace?.isHidden = tip == nil
+        if tip != nil { agentFace?.show(fill: colors.textPrimary) }
+        needsLayout = true
+    }
     var keys: [String] {
         guard let i = store.spaceOrder.firstIndex(of: spaceID), i < 9 else { return [] }
         return KeyBindingRegistry.shared.action("space\(i + 1)")?.primary?.caps ?? []
@@ -1871,6 +2101,8 @@ final class LibraryButtonView: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) {}
+    /// Anywhere on it, the bin too: the Library, on Downloads while the bin is up. Cra's bin opened a Finder
+    /// window, which Arc's never does (#1172).
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { actions.toggleLibrary() }
     }

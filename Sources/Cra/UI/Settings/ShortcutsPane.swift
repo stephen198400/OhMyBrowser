@@ -6,6 +6,7 @@ import SwiftUI
 /// column with the action's title, description and a black full-width shortcut field.
 struct ShortcutsPane: View {
     @Environment(KeyBindingRegistry.self) private var bindings
+    @Environment(SidebarStore.self) private var store
     @State private var query = ""
     @State private var selectedID: String?
     @State private var customizedOnly = false
@@ -71,7 +72,9 @@ struct ShortcutsPane: View {
 
     private func conflicts(of a: KeyAction) -> [KeyAction] {
         guard let s = a.primary else { return [] }
-        return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) }
+        // A key shared with a command cards hide while they are off is no conflict (TabGroupEdits.offers).
+        let cards = store.settings.folderCards
+        return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) && TabGroupEdits.offers(action: $0.id, cards: cards) }
     }
 
     private var list: some View {
@@ -262,6 +265,8 @@ enum ShortcutDescriptions {
         "capturePage": "Take a screenshot of the page.",
         ChatGPTCommandBar.actionID: "Compose a ChatGPT message in the Command Bar.",
         "print": "Print the page.",
+        "installApp": "Make the page an app of its own, with its own window and Dock icon.",
+        "notifyMe": "Have Cra check the page now and then, and tell you when what you described shows up.",
         "copyURL": "Copy the page’s URL.",
         "copyURLMarkdown": "Copy the page’s title and URL as a Markdown link.",
         "pasteAndGo": "Open the copied link as a new tab, or search the copied text. In a text field it just pastes.",
@@ -294,7 +299,7 @@ enum ShortcutDescriptions {
         "nextSplitPane": "Focus the next split pane.",
         "previousSplitPane": "Focus the previous split pane.",
         "nextSpace": "Switch to the next space, or out of the Library to the first one.",
-        "previousSpace": "Switch to the previous space. On the first space, open the Library.",
+        "previousSpace": "Switch to the previous space. On the first space, go to the last one.",
         "editTheme": "Open the space’s theme editor: its colours, grain and light or dark.",
         "renameSpace": "Give the current space a new name.",
         "changeProfile": "Pick the profile the space’s sign-ins, cookies and extensions come from.",
@@ -309,7 +314,10 @@ enum ShortcutDescriptions {
         "favoriteTab": "Add the tab to the favorites grid.",
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
+        "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
+        "newTabInGroup": "Open a new tab at the end of the current tab’s group.",
         "resetTab": "Return a pinned tab to its original URL.",
+        "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",
         "muteTab": "Mute or unmute the tab.",
         "goBack": "Go back a page.",
         "goForward": "Go forward a page.",

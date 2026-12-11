@@ -24,7 +24,7 @@ struct PrivacyPane: View {
                     SettingsPlainRow("Blocking",
                                        detail: store.settings.adBlockingLevel == .strict
                                            ? "Strict also blocks the ads and trackers EasyList and EasyPrivacy know about. It catches more, and now and then a page needs ads turned off for it."
-                                           : "Standard blocks well-known ad and tracker servers and rarely gets in a page’s way.",
+                                           : "Standard blocks well-known ad and tracker servers and YouTube’s ads, and rarely gets in a page’s way.",
                                        trailing: {
                         Picker("Blocking", selection: $store.settings.adBlockingLevel) {
                             Text("Standard").tag(AdBlockingLevel.standard)
@@ -60,6 +60,34 @@ struct PrivacyPane: View {
             }
             if let dnsError { SettingsFootnote(dnsError).foregroundStyle(.red) }
 
+            // Not in Arc's settings (Arc leaves it to macOS's prompt): Crest and Ardia show this row, Victor's ask
+            // (8 Dec 2026). PasskeyAccess decides what it says.
+            SettingsHeader("Passkeys").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsPlainRow("Passkeys saved on this Mac", detail: passkeys.access.explanation, trailing: {
+                    switch passkeys.access.action {
+                    case .ask:
+                        Button("Allow Cra to Use Passkeys…") { passkeys.ask() }.disabled(passkeys.isAsking)
+                    case .openPrivacySettings, .openAutoFillSettings:
+                        Button("Open System Settings") { passkeys.access.action.map(passkeys.perform) }
+                    case nil:
+                        EmptyView()
+                    }
+                })
+            }
+            .onAppear { passkeys.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                passkeys.refresh()
+            }
+
+            // GitHub #1311: Google Translate instead of Apple's on-device translation, Victor's yes (7 Dec 2026).
+            SettingsHeader("Translation").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsToggleRow("Translate with Google",
+                                  detail: "Translate pages with Google Translate, which is faster on long pages but sends the page’s text to Google. Off, pages are translated on this Mac by Apple, and Google is used only for a language Apple can’t translate.",
+                                  isOn: $store.settings.translateWithGoogle)
+            }
+
             SettingsHeader("Data").padding(.top, 20)
             SettingsFeatureCard {
                 SettingsPlainRow("Clear browsing data",
@@ -72,6 +100,7 @@ struct PrivacyPane: View {
 
     @State private var dnsError: String?
     @State private var showsBlockLists = false
+    private let passkeys = PasskeyAccessService.shared
 
     private var dnsFootnote: String? {
         let dns = SecureDNSSetting.shared

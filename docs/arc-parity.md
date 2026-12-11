@@ -57,7 +57,7 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Arc action | Arc shortcut | Cra |
 |---|---|---|
 | Collapse Pinned Tabs (View) | — | done |
-| Reveal Tab in Sidebar (Tabs) / Reveal Current Tab | ⌃Space | done |
+| Reveal Tab in Sidebar (Tabs) / Reveal Current Tab: with the address in the sidebar, a ring ↑/↓ walk, Return opens (#1387) | ⌃Space | done |
 | Reset all tabs in this Space (Tabs) | — | done |
 | View Archive… / Clear Archive (Archive menu) | — | done |
 | View History (Archive menu) | ⌘Y | done | Chromium's History page in a new tab of the space in use, so its profile's history (GitHub #590, `HistoryPage`). Arc 1.172's MainMenu.nib: action `viewHistory`, selector `showAllHistory:`. Until #590 Cra's ⌘Y opened the archive, which is View Archive… |
@@ -79,6 +79,10 @@ the space's name ("Victor ⌃1"); "Hide Sidebar" → "Show/Hide Sidebar" in Shor
 "New Folder" → "New Folder…"; File gains "New Profile". Spaces has Arc's "Edit Theme…" and "Rename Space" where
 Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its words ("theme", "emoji", "edit space").
 
+Behaviour difference: ⌘W (Archive Tab) shows the newest tab the window showed before that is still loaded in the space,
+walking back past tabs already closed, for Today and pinned tabs as for Favorites (#870). Arc goes back one step only, so
+a second ⌘W in a row lands on the Today neighbour or, for a pinned tab, on nothing (#1443, Victor 9 Dec 2026).
+
 ## 3. Right-click menus
 
 | Where | Arc items Cra lacks |
@@ -87,7 +91,7 @@ Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its wor
 | Pinned tab | all done, in Arc 1.173.1's order (GitHub #600): except Edit Pinned Page ▸: Cra lists its Edit Pinned URL… and Replace Pinned URL with Current flat, right after Rename… (#76, asked again on #600). Remove Pin archives the tab as Arc's does |
 | Favorite | all done, in Arc 1.173.1's order (GitHub #600) except Share ▸ (http pages only) and Move to ▸ Profile (shared favorites only). Remove Favorite archives a space's own favorite (Arc deletes it; Library brings Cra's back); ⌘Z right after puts either kind back in its place, as Arc's undo does (#806). Cra keeps Tile Color ▸ and Use Site Icon |
 | Split | all done, in Arc 1.173.1's order (GitHub #600): Share Split View… (Arc's warning sheet, a crabrowser.app link like Share Folder…), Change Icon… (Arc's Emoji / Icon picker; the row then shows the icon and "N Tabs"), the pane submenus' Share ▸, and Archive Other Tabs / Archive Tabs Below / Above in Today. Archive Tabs Above and Other Tabs are the ⌥ rows. The toast after Share Split View… is Share Folder's ("Copied Folder URL"); Arc's couldn't be seen offline |
-| Space header / empty sidebar | done except Share Space… (*skip*), in Arc's order. Arc 1.176.0 (a 2x capture, 30 Nov 2026): a right-click under the sidebar's rows opens the header's menu, row for row, and Cra's does since (it had New Tab, Clear Today and Edit Space… there). Rename Space… from it, the top bar, the dock and the Library opens Arc's `Rename “<name>”` dialog (SpaceRenameDialog); the header's own ••• and right-click rename in place, as Arc 1.171's did, and so does Cra's double-click on the name. Cra keeps Search Engine ▸ (#306), and with one space Hide Space Header after Manage Spaces…; Show Space Header is there while the header is hidden (one space, or Settings ▸ Tabs ▸ Space header off), and turns back on whichever hid it. Change Space Icon… then goes from the list's and the top bar's menus (no icon on screen to point at), and stays on the dock's and the Library's. A card's ••• on the Library's Spaces page leaves out Manage Spaces… and its separator, as Arc 1.176.0's does (30 Nov 2026): Export is followed by Delete Space. An existing space has no Edit Space sheet any more; a New Space sheet stays for an incognito or Blank Window |
+| Space header / empty sidebar | done except Share Space… (*skip*), in Arc's order. Arc 1.176.0 (a 2x capture, 30 Nov 2026): a right-click under the sidebar's rows opens the header's menu, row for row, and Cra's does since (it had New Tab, Clear Today and Edit Space… there). Rename Space… from it, the top bar, the dock and the Library opens Arc's `Rename “<name>”` dialog (SpaceRenameDialog); the header's own ••• and right-click rename in place, as Arc 1.171's did, and so does one click on the name of a space with nothing pinned, as Arc 1.176.0's does; on a space with something pinned a click on the name folds and unfolds the pinned tabs, as in Arc 1.176.0, and a double-click there renames (Cra's own, kept over Arc 1.176.0's two folds, 4 Dec 2026). Cra keeps Search Engine ▸ (#306), and with one space Hide Space Header after Manage Spaces…; Show Space Header is there while the header is hidden (one space, or Settings ▸ Tabs ▸ Space header off), and turns back on whichever hid it. Change Space Icon… then goes from the list's and the top bar's menus (no icon on screen to point at), and stays on the dock's and the Library's. A card's ••• on the Library's Spaces page leaves out Manage Spaces… and its separator, as Arc 1.176.0's does (30 Nov 2026): Export is followed by Delete Space. An existing space has no Edit Space sheet any more; a New Space sheet stays for an incognito or Blank Window |
 | Folder | Paste as New Tab, Duplicate, Turn "…" into Space, Copy All Links, and Arc's order (New Nested Folder… is Cra's New Folder Inside). Move to ▸ done (GitHub #662): every space, ✓ on its own, New Space…; the folder and everything in it goes to the end of that space’s Pinned. Arc 1.174's folder menu, read over AX on an offline copy (21 Nov 2026): Share Folder… ─ New Nested Folder…, Turn “…” into Space, Copy All Links, Copy All Links as Markdown ─ Change Icon…, Rename… ─ Duplicate, Move to ─ Delete; Cra's Move to ▸ sits where Arc's does, last before Delete. Share Folder… done (GitHub #357): Arc stored the folder on arc.net; Cra's crabrowser.app/folder link carries it after the # (FolderShareLink), so nothing is stored and the server never sees it. Same toast, "Copied Folder URL", after Arc's "Send this Folder to anyone" warning (AppDialog.shareLink, #356) |
 | Toolbar address | Share ▸ (in the Site Control Center), Disable Shared Quotes (arc.net); the rest done. Blocked pop-ups (GitHub #357): Arc keeps Chromium's list (hasBlockedPopUp, showBlockedPopups) but its button wasn't seen yet; Cra shows Chrome's crossed-out window before the sliders, or "Pop-ups Blocked" under the sidebar's address, with Chrome's list and Always Allow as a menu |
 | Library button | Show media ▸ Documents, Desktop, Screenshots, Arc Captures, Downloads (Cra has them on the Library rail's Media button; Screenshots there also decides whether new screenshots join the downloads list) |
@@ -102,6 +106,32 @@ Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its wor
 | Links | "Open Little Arc when clicking on links with ⌥⌘ held"; Archive Little Windows after done |
 | Advanced | Shared Quotes (arc.net) (the rest done) |
 | Icon | From has no icon picker (removed Nov 2026); icons saved earlier still show |
+
+Cra's own, not in Arc, which has no extension side panel (after Dia 1.59, measured on a 2x capture 1 Dec 2026):
+Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page", off by default. The panel's header
+leaves its card for the window's colour: 40 pt tall from the top of the pages, the extension's 16 pt icon 12 pt in, its
+name 16 pt after it in 13 pt regular, a 15 pt ✕ centred 19 pt from the edge at 55 % of the ink; the card under it holds
+only the page, with a page card's round, shadow and 10 pt gap (`ExtensionSidePanelLook`, scenario
+extension-side-panel-look). Off, the header stays inside the card as in Chrome.
+
+*Deviation, opt-in, Victor's yes (8 Dec 2026, GitHub #1379):* Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their
+icon", off by default. Arc shows an extension's popup in a detached titled window that can be dragged away; with the
+switch on it is a popover as in Safari and Chrome: the system's popover material, 12 pt corners, a 20 × 10 pt arrow whose
+tip is under the middle of the extension's button, the body centred under it and kept 4 pt inside the screen, no title
+bar, and it stays where it opened. It covers Chrome's popups and the window a popup's page opens in on a WebKit page or
+with no page (`ExtensionPopover`, scenario extension-popup-popover). Off, popups are Arc's window.
+
+Cra's own, not in Arc (after Dia, from Toni's screenshot of 30 Nov 2026): Settings ▸ Tabs ▸ "Tab card on hover"
+(`tabHoverCard`), off by default. A pointer resting on a tab row, the open one too, opens a card right of the sidebar,
+centred on the row, with the tab's full name over Dia's four buttons in Cra's words: Pin Tab (Unpin Tab on a pinned
+tab, which moves it to Today as ⌘D does), Add to Favorites for Dia's bookmark, Open in Split View (Add Split View on
+the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. Under the
+name the card shows the page's host in the glyphs' grey, as Dia 1.60 does (a 2x capture of 5 Dec 2026:
+"en.wikipedia.org" under "Arc (web browser)"), under a name of two lines too, and a page with no host gets no line.
+The card is 198 × 91 pt, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
+lines; it comes 0.25 s after the pointer rests and goes 0.15 s after it leaves the row and the card, the timing of
+Arc's Previews card, since Dia's isn't measured. A pinned tab with a Previews card keeps that card, and the row keeps
+Arc's close button and shows no name tip while the card is up (`TabHoverCard`, scenario tab-hover-card).
 
 ## 5. Animations and styling
 
@@ -528,7 +558,7 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   itself. Cra: CraCore MediaPreview, Esc/← →/Space, ⋯ = Open, Show in Finder, Copy, Move to Trash.
 - Esc leaves the Library on every page as its back arrow does (Arc's `LibraryCloseSource.escape`; tried live in
   Arc on Spaces and the other pages). Cra: CraCore `LibraryEscape`; an Esc that reached the window leaves, the page keeps
-  its own while it has the keys (Arc not tried there), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
+  its own while it has the keys and the Library stays (as in Arc 1.175), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
   Before, Esc did nothing on Spaces or on any page picked after it. Scenario library-escape-closes.
 - No ⋯ beside the search on Media and Boosts; the first item starts 15 pt (a media tile) or 10.5 pt
   (a boost's card) under the search field.

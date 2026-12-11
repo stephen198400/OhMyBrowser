@@ -20,7 +20,22 @@ extension MainWindowController {
         }
     }
 
-    /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
+    /// Rename… on a favorite, from its tile's menu or Rename Tab: Arc's Rename Tab… dialog (TabRenameDialog, #1372), the
+    /// name selected in its field. A favorite's tile has no name to edit in place; the name shows once it is a row again.
+    func showRenameTabDialog(_ id: UUID) {
+        guard let window, let item = store.item(id) else { return }
+        let store = self.store, shown = item.displayTitle
+        let dialog = AppDialog(title: TabRenameDialog.title, actions: TabRenameDialog.actions,
+                               input: shown, icon: .none, buttonSpacing: 21.5, top: 54.5, inputSpacing: 24)
+        dialog.present(over: window) { response in
+            guard response == .alertFirstButtonReturn, let now = store.item(id),
+                  case .rename(let name) = TabRenameDialog.outcome(dialog.input ?? "", shown: shown, hasOwnName: now.title != nil)
+            else { return }
+            store.rename(id, to: name)
+        }
+    }
+
+    /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
         showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())
     }
@@ -41,10 +56,19 @@ extension MainWindowController {
         // The card sits 12 pt into its 382 × 534 pt window (19 pt above the bottom), room for the shadow.
         let size = NSSize(width: 382, height: 534)
         let inset = (top: CGFloat(12), bottom: CGFloat(19), side: CGFloat(13.5))
-        // From a Spaces page card Arc puts it flush with the card's right edge.
+        // From a Spaces page card Arc puts it flush with the card's right edge. Beside the sidebar otherwise, also one out
+        // over the page while it is hidden, which it covered from the window's edge (#1144).
+        let floatingEdge = floatingSidebar?.isShown == true ? floatingSidebar?.panelWindow?.frame.maxX : nil
         let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
+            ?? floatingEdge
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
-        let frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
+        // Beside the sidebar its card's middle stands at the height of the click that opened it, inside the window, as
+        // Arc's (#1196); it was always at the top. From a key or a command, and from a Spaces page card, at the top.
+        let cardTop = anchor == nil
+            ? ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y }, cardHeight: size.height - inset.top - inset.bottom,
+                                           windowHeight: window.frame.height, margin: inset.top)
+            : inset.top
+        let frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
         }
@@ -69,6 +93,10 @@ extension MainWindowController {
         let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
         content.reveal(from: from)
+        CraLog.note("theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
+                    + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
+        CraLog.note("theme editor card \(Int(cardTop.rounded())) pt below the window's top"
+                    + (click.map { " (clicked \(Int((window.frame.maxY - $0.y).rounded())) pt down)" } ?? " (no click)"))
         CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
                     + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
                              Double(ThemeEditorReveal.startScale), Double(ThemeEditorReveal.startOpacity), ThemeEditorReveal.response,
@@ -86,7 +114,7 @@ extension MainWindowController {
     /// Settings ▸ Profiles ▸ Create Profile…: the same dialog over Settings, no space ticked.
     func showNewProfileDialog(over window: NSWindow, ticked: Set<UUID> = []) {
         DialogPanel.present(over: window) { close in
-            NewProfileDialog(spaces: profileSpaces, ticked: ticked, onCreate: { [weak self] name, ids in
+            NewProfileDialog(spaces: profileSpaces, ticked: ticked, syncOn: syncOn, onCreate: { [weak self] name, ids in
                 self?.createProfile(name: name, forSpaces: ids)
                 close()
             }, onCancel: close)
@@ -98,7 +126,7 @@ extension MainWindowController {
         guard let window, let space = store.space(id) else { return }
         let store = self.store
         DialogPanel.present(over: window) { close in
-            ChangeProfileDialog(space: space, profiles: store.profiles, defaultName: store.profileName(nil), spaces: profileSpaces, onChange: { p in
+            ChangeProfileDialog(space: space, profiles: store.profiles, defaultName: store.profileName(nil), spaces: profileSpaces, syncOn: syncOn, onChange: { p in
                 store.setProfile(p, forSpace: id)
                 close()
             }, onCreate: { [weak self] name, ids in
@@ -107,6 +135,9 @@ extension MainWindowController {
             }, onCancel: close)
         }
     }
+
+    /// Settings ▸ General ▸ Sync is on (iCloud or a folder): Create a new Profile says the profile syncs (#1453).
+    private var syncOn: Bool { app.composition.sync.location != nil }
 
     /// The spaces a profile can be given to: every space but incognito ones, in sidebar order.
     private var profileSpaces: [Space] { store.orderedSpaces.filter { !store.isIncognito(space: $0.id) } }

@@ -14,3 +14,5 @@ expect-log sleeps: its split copy shows the page
 expect-log tab sleep discards.* file:
 wait 2
 reject-log enters Picture in Picture
+cra://debug?splitPanes=video&eval=(v=>v.paused?'paused':'playing '+(v.currentTime>0))(document.querySelector('video'))
+expect-log split pane video 0: .* → .*"value":"playing true"

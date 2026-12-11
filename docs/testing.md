@@ -160,7 +160,8 @@ compare that view with Arc 1:1 on screen, and say so in the commit.
 AddressSanitizer, ThreadSanitizer and UBSan (`CRA_TEST_SWIFTC_FLAGS`), 400 000 fuzzed inputs
 (`scripts/fuzz.sh`), and on Mondays mutation testing. Xcode's toolchain has no libFuzzer on
 macOS, so the fuzzer mutates the fixtures itself with a fixed seed; a crash leaves its input
-in `build/fuzz/crash-input`.
+in `build/fuzz/crash-input`. One job builds the release app and the eight scenario jobs share
+it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).
 
 On GitHub's runners the scenarios run with `CRA_BUDGETS=report`: budgets (stalls, memory, the
 recorder's cost) and snapshot differences go in the job summary but don't fail the job, because

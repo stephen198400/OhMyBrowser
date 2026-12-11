@@ -6,6 +6,8 @@ import SwiftUI
 struct LinksPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsAirTrafficControl = false
+    @State private var showsLinkHandlers = false
+    @State private var showsApps = false
 
     var body: some View {
         @Bindable var store = store
@@ -82,6 +84,13 @@ struct LinksPane: View {
         .sheet(isPresented: $showsAirTrafficControl) {
             AirTrafficControlView().environment(store)
         }
+        .sheet(isPresented: $showsLinkHandlers) {
+            LinkHandlersView().environment(store)
+        }
+        .sheet(isPresented: $showsApps) {
+            InstalledAppsView().environment(store)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LinkHandlersView.show)) { _ in showsLinkHandlers = true }
     }
 
     private var routesDetail: String {

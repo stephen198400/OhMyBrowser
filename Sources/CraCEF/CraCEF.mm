@@ -3351,6 +3351,12 @@ static NSView* FindRenderWidgetHostView(NSView* root) {
 - (NSDictionary<NSString*, id>*)extensionSiteAccess:(NSString*)extensionID { return nil; }
 - (BOOL)setExtensionSiteAccess:(NSString*)access extension:(NSString*)extensionID { return NO; }
 - (BOOL)uninstallExtension:(NSString*)extensionID { return NO; }
+- (void)prepareAppInstall:(void (^)(NSDictionary<NSString*, id>*))completion {
+  completion(nil);
+}
+- (void)finishAppInstallNamed:(NSString*)name completion:(void (^)(NSString*))completion {
+  completion(nil);
+}
 - (void)allowAppLinkScheme:(NSString*)scheme fromOrigin:(NSString*)origin {}
 - (BOOL)runChromeCommand:(NSString*)name {
     if (!_browser) return NO;
@@ -3747,6 +3753,10 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 }
 + (void)setAppLinkHandler:(BOOL (^)(CraBrowser*, NSString*, BOOL))handler { g_appLinkHandler = [handler copy]; }
 + (NSString*)appLinkInitiatingOrigin { return nil; }
++ (NSArray<NSDictionary<NSString*, id>*>*)linkHandlersForProfile:(NSString*)profilePath { return @[]; }
++ (BOOL)removeLinkHandler:(NSString*)scheme url:(NSString*)url blocked:(BOOL)blocked profilePath:(NSString*)profilePath {
+  return NO;
+}
 + (BOOL)appLinkOriginIsRememberable { return NO; }
 + (BOOL)appLinkAllowedWithoutAsking { return NO; }
 + (void)setViewSourceHandler:(void (^)(CraBrowser*, NSString*))handler { g_viewSourceHandler = [handler copy]; }
@@ -3838,6 +3848,9 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (NSString*)debugFreeWhileDefaultZoneMoves {
   return @"CEF";
 }
++ (NSString*)debugFileStreamCloseDropped {
+  return @"CEF";
+}
 + (NSInteger)pageHostTabAnimations {
   return 0;  // CEF has no Chrome tab strip
 }
@@ -3900,8 +3913,22 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
     if ([g_readyProfiles containsObject:profilePath]) return 2;
     return g_profileContexts.count(profilePath.UTF8String) ? 1 : 0;
 }
++ (NSArray<NSDictionary<NSString*, id>*>*)installedAppsForProfile:(NSString*)profilePath {
+  return @[];
+}
++ (void)uninstallApp:(NSString*)appID profilePath:(NSString*)profilePath completion:(void (^)(BOOL))completion {
+  completion(NO);
+}
++ (BOOL)launchApp:(NSString*)appID profilePath:(NSString*)profilePath {
+  return NO;
+}
++ (void)setInstalledAppLinkHandler:(BOOL (^)(NSString*, NSString*, NSString*))handler {}
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
     g_profileLoadedHandler = [handler copy];
+}
+// Scenarios load the System profile on the Chromium engine only.
++ (void)loadSystemProfile:(void (^)(NSString*))completion {
+    completion(@"not on CEF");
 }
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
     g_extensionSettingsHandler = [handler copy];
@@ -4094,14 +4121,3 @@ static BOOL CraIsSystemHotKey(NSEvent* event) {
 - (void)cancelTerminate:(id)sender {}
 
 @end
-
-// CraCEF.h: Picture in Picture's overlay goes on with AppKit's exceptions caught (crash-pip-attach-exception).
-NSString *CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place) {
-  @try {
-    [parent addChildWindow:child ordered:place];
-    [child orderFront:nil];
-    return nil;
-  } @catch (NSException *exception) {
-    return [NSString stringWithFormat:@"%@: %@", exception.name, exception.reason];
-  }
-}

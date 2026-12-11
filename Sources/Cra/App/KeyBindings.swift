@@ -58,17 +58,43 @@ struct KeyAction: Identifiable, Hashable {
 @MainActor
 @Observable
 final class KeyBindingRegistry {
-    /// The app's one registry (AppDelegate.bindings), for the context menus' shortcut glyphs.
-    static let shared = KeyBindingRegistry()
-
     private(set) var actions: [KeyAction]
+
     @ObservationIgnored private let overridesFile = JSONStore<KeyBindingOverrides>("keybindings.json")
-    @ObservationIgnored private var overrides: KeyBindingOverrides
+
+    /// The user's shortcuts and who gets each one's keys (#374). Observed, so the Shortcuts pane's
+    /// pop-up follows a pick.
+    private var overrides: KeyBindingOverrides
+
+    @ObservationIgnored private var pluginActions: [KeyAction] = []
 
     init() {
         actions = KeyBindingRegistry.defaults
         overrides = overridesFile.load(or: { KeyBindingOverrides() })
         apply()
+    }
+
+    /// Whether a command is offered now: the commands of Open folders on cards only while cards are on
+    /// (TabGroupEdits.offers). AppDelegate asks the settings; until it does, every command is.
+    @ObservationIgnored var offers: (String) -> Bool = { _ in true }
+}
+
+extension KeyBindingRegistry {
+    /// The app's one registry (AppDelegate.bindings), for the context menus' shortcut glyphs.
+    static let shared = KeyBindingRegistry()
+
+    private var defaultActions: [KeyAction] {
+        var defaults = Self.defaults
+        let index = defaults.firstIndex { $0.id == "newFolder" }.map { $0 + 1 } ?? defaults.endIndex
+        defaults.insert(contentsOf: pluginActions, at: index)
+        return defaults
+    }
+
+    func setPluginActions(_ values: [KeyAction]) {
+        pluginActions = values
+        actions = defaultActions
+        apply()
+        NotificationCenter.default.post(name: .craKeyBindingsChanged, object: nil)
     }
 
     private func apply() {
@@ -124,11 +150,13 @@ final class KeyBindingRegistry {
         NotificationCenter.default.post(name: .craKeyBindingsChanged, object: nil)
     }
 
-    /// The action a key press runs: the first one whose shortcut it types, else the first one
-    /// whose key sits where the press's does (KeyChord.first).
+    /// The action a key press runs: the first one offered whose shortcut it types, else the first one
+    /// whose key sits where the press's does (KeyChord.first). A command not offered leaves its keys
+    /// to the page and to the other commands.
     func action(for event: NSEvent) -> KeyAction? {
         guard let press = Shortcut.press(event) else { return nil }
-        return KeyChord.first(in: actions, chords: \.shortcuts, press: press, typable: KeyboardLayoutCharacters.types)
+        return KeyChord.first(in: actions, chords: { self.offers($0.id) ? $0.shortcuts : [] }, press: press,
+                              typable: KeyboardLayoutCharacters.types)
     }
 
     func actions(in section: MenuSection) -> [KeyAction] { actions.filter { $0.section == section } }
@@ -176,6 +204,10 @@ final class KeyBindingRegistry {
             KeyAction(id: "captureFullPage", name: "Capture Full Page", section: .file, shortcuts: [], triggers: ["full page", "screenshot"]),
             KeyAction(id: "capturePortrait", name: "Capture in Portrait Mode", section: .file, shortcuts: [], triggers: ["portrait", "mobile screenshot"]),
             KeyAction(id: "savePageAs", name: "Save Page As", section: .file, shortcuts: [Shortcut("s", cmdShift)], triggers: ["save page", "download page"]),
+            // Discussion #470 (not in Arc): the page in front as an app of its own, with a window and a Dock icon.
+            KeyAction(id: "installApp", name: "Install Page as App…", section: .file, shortcuts: [],
+                      triggers: ["install app", "add to dock", "web app", "create shortcut"]),
+            // Cra's own (Max ▸ Notify Me, after Safari's): Cra checks the page on a schedule and says when what you described
             KeyAction(id: "print", name: "Print", section: .file, shortcuts: [Shortcut("p", cmd)]),
             // Edit
             KeyAction(id: "copyURL", name: "Copy URL", section: .edit, shortcuts: [Shortcut("c", cmdShift)], triggers: ["copy link"]),
@@ -204,6 +236,10 @@ final class KeyBindingRegistry {
                       triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"], symbol: "moon.stars.fill"),
             // Arc: View ▸ Collapse Pinned Tabs / Expand Pinned Tabs.
             KeyAction(id: "collapsePinned", name: "Collapse Pinned Tabs", section: .view, shortcuts: [], triggers: ["collapse pinned", "expand pinned"]),
+            // Not in Arc (#1202, Victor's call; Arc Search's Reader on the iPhone): the page's article alone, over the page.
+            // ⌥⌘R, R for Reader: free in Cra and in Arc; ⇧⌘R is Force Refresh, as in Arc.
+            KeyAction(id: "readerMode", name: "Show Reader", section: .view, shortcuts: [Shortcut("r", cmdOpt)],
+                      triggers: ["reader", "reader mode", "reading mode", "reader view", "article", "read"], symbol: "doc.plaintext"),
             KeyAction(id: "stop", name: "Stop Loading", section: .view, shortcuts: [Shortcut(".", cmd)], inCommandBar: false),
             KeyAction(id: "reload", name: "Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmd)], triggers: ["refresh", "reload"]),
             KeyAction(id: "hardReload", name: "Force Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmdShift)]),
@@ -278,8 +314,18 @@ final class KeyBindingRegistry {
             KeyAction(id: "favoriteTab", name: "Add to Favorites", section: .tabs, shortcuts: [], triggers: ["favorite", "top app"]),
             KeyAction(id: "renameTab", name: "Rename Tab…", section: .tabs, shortcuts: [], triggers: ["rename"]),
             KeyAction(id: "duplicateTab", name: "Duplicate Tab", section: .tabs, shortcuts: [], triggers: ["duplicate"]),
+            // Dia's New Group with Tab (Open folders on cards, TabGroupEdits), listed only while cards are on. No key: Dia's
+            // ⌃⌘N is Arc's Blank Window here, so a person gives it one in Settings ▸ Shortcuts.
+            KeyAction(id: "newGroupWithTab", name: "New Group with Tab", section: .none, shortcuts: [], triggers: ["new group", "group tab"]),
+            // Dia's New Tab in Group ⌥⌘T (Open folders on cards): ⌘T's bar for the open tab's group. Only while cards are on,
+            // its key included (offers).
+            KeyAction(id: "newTabInGroup", name: "New Tab in Group", section: .none, shortcuts: [Shortcut("t", cmdOpt)],
+                      triggers: ["tab in group"]),
             KeyAction(id: "resetTab", name: "Reset Pinned Tab", section: .tabs, shortcuts: [], triggers: ["reset", "home"]),
             KeyAction(id: "muteTab", name: "Mute / Unmute Tab", section: .tabs, shortcuts: [], triggers: ["mute"]),
+            // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): the open tab's page closes now (TabUnload).
+            KeyAction(id: "unloadTab", name: "Unload Tab", section: .none, shortcuts: [],
+                      triggers: ["unload", "sleep", "free memory", "discard"], symbol: "moon.zzz"),
             // Not in Arc (#438): pauses what plays in every loaded page; also AppleScript's `pause media`.
             KeyAction(id: "pauseAllMedia", name: "Pause All Media", section: .none, shortcuts: [],
                       triggers: ["pause", "pause all", "stop music", "stop video", "media", "silence"], symbol: "pause.fill"),

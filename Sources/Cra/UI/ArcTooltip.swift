@@ -1,4 +1,5 @@
 import AppKit
+import CraCEF
 import SwiftUI
 
 /// Arc's hover tips for small controls (ArcTooltip, PresentationBehavior.onMouseIdle).
@@ -132,6 +133,13 @@ final class ArcTooltipController {
 
     /// Testing: whether a tip is on screen.
     var debugShown: Bool { panel != nil }
+    /// The tones of the tip on screen, for scenarios: light or dark by its fill, little for Little Arc's (#1100).
+    var debugTones: String {
+        guard panel != nil else { return "none" }
+        guard let t = shownTones else { return "little" }
+        return 0.2126 * t.fill.r + 0.7152 * t.fill.g + 0.0722 * t.fill.b > 0.5 ? "light" : "dark"
+    }
+    private var shownTones: TooltipTones?
     /// Testing: the shown tip's pointed corner (#944), "none" for a tip with every corner round.
     var debugPointing: String { (panel?.contentView as? ArcTooltipLabel)?.pointing.map { "\($0)" } ?? "none" }
     /// Testing: whether the pointed outline covers the shown tip (ArcTooltipLabel.debugOutline).
@@ -183,7 +191,9 @@ final class ArcTooltipController {
         guard !Self.blockedBySheet(window) else { return }
         let p = LittleTooltipPanel()
         let option = NSEvent.modifierFlags.contains(.option) ? view.optionText : nil
-        let colors = tones(window).map(ArcTooltipLabel.Colors.init) ?? .little
+        let spaceTones = tones(window)
+        shownTones = spaceTones
+        let colors = spaceTones.map(ArcTooltipLabel.Colors.init) ?? .little
         let label = ArcTooltipLabel(text: option ?? view.text, keys: option == nil ? view.keys : [],
                                     subtitle: option == nil ? view.subtitle : nil, badge: option == nil ? view.badge : nil,
                                     colors: colors)
@@ -210,8 +220,18 @@ final class ArcTooltipController {
         }
         if view.followsCursor, view.placement == .corner { label.pointing = above ? .bottomLeading : .topLeading }
         p.setFrame(NSRect(origin: origin, size: size), display: true)
-        window.addChildWindow(p, ordered: .above)
-        p.orderFront(nil)
+        // Through Objective-C, which can catch: a remote view (ViewBridge) in the window's group threw while AppKit
+        // ordered a tip in on a macOS 27.0 beta, past blockedBySheet, and quit Cra (crash-tooltip-attach-exception,
+        // 0.1.59). No tip that time; the next hover tries again.
+        armAttachThrow(p)
+        let thrown = craAttachChildWindow(window, p, ordered: .above)
+        disarmAttachThrow()
+        if let thrown {
+            window.removeChildWindow(p)
+            p.orderOut(nil)
+            CraLog.note("tooltip: AppKit threw showing it: \(thrown)")
+            return
+        }
         panel = p
         shownFor = view
         view.onShow?()
@@ -245,6 +265,28 @@ final class ArcTooltipController {
             p.parent?.removeChildWindow(p)
             p.orderOut(nil)
         })
+    }
+
+    /// `cra://debug?tooltipAttachThrows=<n>`: the next `n` tips throw while AppKit orders them in, as a macOS 27.0
+    /// beta's remote view did (crash-tooltip-attach-exception): from an observer of the notification AppKit posts
+    /// inside `addChildWindow(_:ordered:)` before the window shows, as PictureInPictureChrome's hook does.
+    private var attachThrows = 0
+    private var attachThrowObserver: NSObjectProtocol?
+    func debugAttachThrows(_ count: Int) { attachThrows = max(count, 0) }
+
+    private func armAttachThrow(_ tip: NSWindow) {
+        guard attachThrows > 0 else { return }
+        attachThrows -= 1
+        attachThrowObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("_NSWindowWillBecomeVisible"),
+                                                                     object: tip, queue: nil) { _ in
+            NSException(name: .internalInconsistencyException, reason: "tooltipAttachThrows: a view threw as its window showed",
+                        userInfo: nil).raise()
+        }
+    }
+
+    private func disarmAttachThrow() {
+        attachThrowObserver.map(NotificationCenter.default.removeObserver)
+        attachThrowObserver = nil
     }
 
     private func removePanel() {
@@ -295,6 +337,8 @@ enum ArcTooltipPlacement {
 
 /// Tracks the pointer over an AppKit control without taking its clicks.
 final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
+    /// For scenarios (#1172): how many anchors have left their window, each one ending its tip's wait.
+    static var debugDetaches = 0
     var text = ""
     var keys: [String] = []
     var followsCursor = false
@@ -339,7 +383,10 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         // Row buttons vanish when the row loses hover; their tip goes with them.
-        if newWindow == nil { MainActor.assumeIsolated { ArcTooltipController.shared.mouseExited(self) } }
+        if newWindow == nil, window != nil {
+            Self.debugDetaches += 1
+            MainActor.assumeIsolated { ArcTooltipController.shared.mouseExited(self) }
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 }

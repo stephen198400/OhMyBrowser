@@ -49,10 +49,13 @@ let package = Package(
             name: "CraCEF",
             path: "Sources/CraCEF",
             exclude: ["CraCEF.mm", "CraContentBlocker.h"],
-            sources: ["ChromiumEngine.m"],
+            sources: ["ChromiumEngine.m", "ChildWindowAttach.m"],
             publicHeadersPath: "include",
             linkerSettings: [
-                .unsafeFlags(["-F", engineFrameworks, "-Xlinker", "-needed_framework", "-Xlinker", "Cra Framework"]),
+                // Weak, as Sparkle below: `Cra --mcp`, the agents' stdio bridge (MCPConnection.bridge), needs neither, and an
+                // agent that runs it inside its own sandbox may not map code from Cra.app; a strong link aborted it in dyld
+                // before main (crash-mcp-bridge-sandboxed-launch). The browser itself always finds both in its bundle.
+                .unsafeFlags(["-F", engineFrameworks, "-Xlinker", "-weak_framework", "-Xlinker", "Cra Framework"]),
                 .linkedFramework("AppKit"),
             ]
         ),
@@ -102,7 +105,7 @@ let package = Package(
             dependencies: ["CraCEF", .product(name: "CraCore", package: "CraCore")],
             path: "Sources/Cra",
             swiftSettings: [.unsafeFlags(["-F", sparkleRoot]), .unsafeFlags(["-Onone"], .when(configuration: .debug))],
-            linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-framework", "Sparkle",
+            linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-Xlinker", "-weak_framework", "-Xlinker", "Sparkle",
                                            "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
     ],

@@ -81,8 +81,8 @@ final class SettingsWindowController: NSWindowController {
     func didShow() { nav.didShow() }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry, sync: SettingsSyncService, actions: SettingsActions) {
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
-                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
+                                    styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init(window: window)
         window.title = "Settings"
         window.titleVisibility = .hidden
@@ -112,6 +112,12 @@ final class SettingsWindowController: NSWindowController {
 }
 
 /// The window's top: the pane's name centred on the row of the window's buttons, the tabs under it.
+@MainActor
+final class SettingsWindow: NSWindow {
+    override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
+    override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
+}
+
 struct SettingsTabBar: View {
     let nav: SettingsNavigation
 

@@ -94,21 +94,36 @@ struct WheelSpaceSwitchTests {
         #expect(WheelSpaceSwitch.target(step: step, index: index, count: count, inLibrary: inLibrary, libraryAllowed: libraryAllowed) == target)
     }
 
-    /// Spaces ▸ Previous/Next Space (⌥⌘←/→) page like the wheel: the first space's previous page is the Library, and
-    /// Next Space takes it back out (#707: the keys wrapped past it while a swipe and the mouse buttons opened it).
-    /// Where the Library can't come in (a hidden sidebar) they still wrap, and the last space's next is the first.
+    /// Spaces ▸ Previous/Next Space (⌥⌘←/→) in the Library: Next Space takes it back out to the first space, and
+    /// nothing comes before it (#707). The keys no longer bring the Library in (#1408): a swipe, the wheel and a
+    /// mouse's back button do.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/707"))
     func theMenuKeysReachTheLibraryLikeASwipe() {
         typealias W = WheelSpaceSwitch
-        #expect(W.menuTarget(step: -1, index: 0, count: 3, inLibrary: false, libraryAllowed: true) == .openLibrary)
         #expect(W.menuTarget(step: 1, index: 0, count: 3, inLibrary: true, libraryAllowed: true) == .closeLibrary)
         #expect(W.menuTarget(step: -1, index: 0, count: 3, inLibrary: true, libraryAllowed: true) == nil, "nothing before the Library")
         #expect(W.menuTarget(step: -1, index: 2, count: 3, inLibrary: false, libraryAllowed: true) == .space(1))
         #expect(W.menuTarget(step: 1, index: 1, count: 3, inLibrary: false, libraryAllowed: true) == .space(2))
         #expect(W.menuTarget(step: 1, index: 2, count: 3, inLibrary: false, libraryAllowed: true) == .space(0), "the last space wraps to the first")
-        #expect(W.menuTarget(step: -1, index: 0, count: 3, inLibrary: false, libraryAllowed: false) == .space(2), "no Library: wraps as before")
-        #expect(W.menuTarget(step: -1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == .openLibrary, "one space still has its Library")
         #expect(W.menuTarget(step: 1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == nil, "nowhere to go")
+    }
+
+    /// Previous Space (⌥⌘←) on the first space goes to the last space, as Next Space on the last goes to the first:
+    /// Arc 1.176.1 (docked sidebar, two spaces, Spaces ▸ Previous Space pressed over AX, 8 Dec 2026) wraps both ways
+    /// and never brings the Library in from the keys. Cra opened the Library there, with Downloads (#1408). One
+    /// space has nowhere to go. The wheel's page still has the Library before the first space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1408"))
+    func previousSpaceOnTheFirstSpaceWrapsToTheLastLikeArc() {
+        typealias W = WheelSpaceSwitch
+        for count in 2...5 {
+            for libraryAllowed in [true, false] {
+                #expect(W.menuTarget(step: -1, index: 0, count: count, inLibrary: false, libraryAllowed: libraryAllowed) == .space(count - 1))
+                #expect(W.target(step: -1, index: 0, count: count, inLibrary: false, libraryAllowed: libraryAllowed) == (libraryAllowed ? .openLibrary : nil),
+                        "the wheel's page before the first space is still the Library")
+            }
+        }
+        #expect(W.menuTarget(step: -1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == nil, "one space: nowhere to go")
+        #expect(W.menuTarget(step: -1, index: 0, count: 1, inLibrary: false, libraryAllowed: false) == nil)
     }
 
     /// Next Space (⌥⌘→, Spaces ▸ Next Space, the command bar) on the last space wraps to the first, with the sidebar
@@ -189,5 +204,28 @@ struct WheelSpaceSwitchTests {
         var wheel = WheelSpaceSwitch()
         #expect(wheel.step(dx: lines(precise: false, phased: true, dx: -3) ?? 0, inverted: false, at: 1) == 1,
                 "one pen drag of three lines switches a space")
+    }
+
+    /// Settings ▸ Advanced ▸ "Swipe between spaces in the sidebar" off stopped a trackpad's or Magic Mouse's swipe
+    /// (0.1.61), but a mouse's sideways wheel, Shift + wheel and a smoothing tool's sideways events still paged
+    /// spaces: the wheel path never read the switch (#1003, reported again on 0.1.62). Off, no wheel pages; every
+    /// one of them is left to the list, as over a sidebar with one space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1003"))
+    func swipeBetweenSpacesOffStopsTheWheel() {
+        func lines(precise: Bool = false, phased: Bool = false, dx: CGFloat, dy: CGFloat = 0, lineDX: CGFloat = 0,
+                   shift: Bool = false, swipeOff: Bool) -> CGFloat? {
+            WheelSpaceSwitch.sidebarLines(precise: precise, phased: phased, scrollingDX: dx, scrollingDY: dy,
+                                          lineDX: lineDX, shift: shift, swipeOff: swipeOff)
+        }
+        // On: as before.
+        #expect(lines(dx: -3, swipeOff: false) == -3, "a sideways wheel pages")
+        #expect(lines(dx: 0, dy: -2, shift: true, swipeOff: false) == -2, "Shift + wheel pages")
+        #expect(lines(precise: true, dx: -4, lineDX: -0.4, swipeOff: false) == -0.4, "a smoothed sideways wheel pages")
+        #expect(lines(phased: true, dx: -3, swipeOff: false) == -3, "a pen's sideways drag pages")
+        // Off: none of them.
+        #expect(lines(dx: -3, swipeOff: true) == nil, "a sideways wheel scrolls the list")
+        #expect(lines(dx: 0, dy: -2, shift: true, swipeOff: true) == nil, "Shift + wheel scrolls the list")
+        #expect(lines(precise: true, dx: -4, lineDX: -0.4, swipeOff: true) == nil, "a smoothed sideways wheel")
+        #expect(lines(phased: true, dx: -3, swipeOff: true) == nil, "a pen's sideways drag")
     }
 }

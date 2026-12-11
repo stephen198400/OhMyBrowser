@@ -41,9 +41,21 @@ struct GeneralPane: View {
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
             SyncSection().padding(.top, 20)
+
+            SettingsHeader("Web engine").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsPlainRow("Engine", detail: webEngine == .chromium
+                                     ? "Pages open in Chromium. Streaming sites like Netflix and Spotify open in WebKit to play protected video."
+                                     : "Pages open in WebKit, Safari’s engine. Extensions don’t run there.",
+                                 trailing: {
+                    WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
+                        .fixedSize()
+                })
+            }
         }
         .onAppear { system.refresh() }
     }
 
+    @State private var webEngine = PageEngines.defaultEngine
     @State private var error: String?
 }

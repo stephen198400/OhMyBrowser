@@ -39,6 +39,15 @@ public struct SpaceTheme: Codable, Equatable {
     /// and a drag place them on (#632); nil for one colour, a preset or an import, and for a theme
     /// saved before 0.1.53 (SpaceColorPresets.wheel(of:) then picks it).
     public var wheel: SpaceThemeWheel? = nil
+    /// The grain's texture as saved (Arc's `overlay`): nil is grain, so a theme from before #1293, or with grain, saves
+    /// as it did. Read and set it as `texture`.
+    public private(set) var overlay: ThemeOverlay? = nil
+
+    /// The grain's texture (#1293), the same for both halves of an Auto theme, as Arc's dial sets it.
+    public var texture: ThemeOverlay {
+        get { overlay ?? .grain }
+        set { overlay = newValue == .grain ? nil : newValue }
+    }
 
     /// One half of an Auto theme: everything but the appearance, which is the half's own.
     public struct Variant: Codable, Equatable {
@@ -112,6 +121,8 @@ public struct SpaceTheme: Codable, Equatable {
         key = try c.decodeIfPresent([String].self, forKey: .key)
         // A wheel this Cra doesn't know falls back to the colours' own, not a failed sidebar.json.
         wheel = (try? c.decodeIfPresent(SpaceThemeWheel.self, forKey: .wheel)) ?? nil
+        // So does a texture it doesn't know: grain, as before #1293.
+        texture = ((try? c.decodeIfPresent(ThemeOverlay.self, forKey: .overlay)) ?? nil) ?? .grain
     }
 
     var variant: Variant {
@@ -131,6 +142,7 @@ public struct SpaceTheme: Codable, Equatable {
                                accent: d.accent, solid: d.solid)
             // The pad's colours belong to both halves: the dark one is the editor's too (drawnOverMaterial).
             t.key = key
+            t.texture = texture
             return t
         }
         // One set of colours keeps its look on both sides, as an Arc `single` theme does: swapping
@@ -154,6 +166,13 @@ public struct SpaceTheme: Codable, Equatable {
     /// one-colour material and the theme editor's card (light card, black controls) alike (#455).
     /// View ▸ Appearance set to Light or Dark (`forcedDark`) is that setting for every space, as in Arc,
     /// where it is one for the whole browser (#700).
+    /// Which of the sun, moon and Auto the theme editor opens on for a space whose appearance is `appearance`: View ▸
+    /// Appearance while it is Light or Dark (`forcedDark`), which the sidebar shows whatever the space says (#700), else
+    /// the space's own (#1144).
+    public static func themeEditorAppearance(_ appearance: String, forcedDark: Bool?) -> String {
+        forcedDark.map { $0 ? "dark" : "light" } ?? appearance
+    }
+
     public static func isLight(_ appearance: String, systemDark: Bool, forcedDark: Bool? = nil) -> Bool {
         if let forcedDark { return !forcedDark }
         switch appearance {
@@ -212,7 +231,7 @@ public struct SpaceTheme: Codable, Equatable {
     public var isDark: Bool {
         // Light and Dark from the theme editor keep a picked colour as it is, as Arc does, so its own
         // lightness picks the text (#392). Presets, imports and Auto's dark half have no pad colours;
-        // Auto's light half has them lifted, so it still reads light.
+        // Auto's light half has them as they are, as Light does (#677).
         if appearance == "dark" || appearance == "light", let key, !key.isEmpty {
             return (colors.first.flatMap(HexColor.luminance) ?? 1) < 0.45
         }

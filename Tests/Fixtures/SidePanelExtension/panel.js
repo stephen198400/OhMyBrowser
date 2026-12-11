@@ -54,3 +54,14 @@ var following = 'pending';
     following = name(t);
   });
 })();
+
+// Which tab its window calls active while the panel has the focus (#1182). In Chrome the side panel is no tab, so
+// clicking in it leaves the page beside it active: Muse from Meta's "Let Muse control this tab" shares that tab.
+// The scenario calls checkActive() after focusing the panel, then reads `active`.
+var active = 'pending';
+function checkActive() {
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }).then((tabs) => {
+    active = tabs.map((t) => (t.url.includes('panel.html') ? 'panel' : t.url.includes('n=panel') ? 'page' : 'other')).join(',') || 'none';
+  });
+  return 'asked';
+}

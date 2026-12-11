@@ -106,6 +106,11 @@ inline PageWindowActiveHook g_page_window_active = nullptr;
 using ExclusiveAccessNoticeHook = bool (*)(content::WebContents* contents, int type, bool force_update);
 inline ExclusiveAccessNoticeHook g_exclusive_access_notice = nullptr;
 
+// A copy of Cra on a data folder of its own (CRA_DATA_DIR: a scenario's, a second copy for testing) never makes
+// itself the Mac's app for a kind of link a site was let open: that would take mailto: away from the user's real Cra
+// or mail app (patches/cra-link-handlers.patch, GitHub #1103).
+inline bool g_test_copy = false;
+
 // Whether a page is one of Cra's. Its DevTools never dock into Chrome's window: they open in a DevTools window
 // of their own, which Cra's layer takes over (patches/cra-devtools.patch).
 using IsCraPageHook = bool (*)(const content::WebContents* contents);
@@ -153,11 +158,13 @@ inline RelaunchHook g_relaunch = nullptr;
 // A link a page of Cra's opens anywhere but in its own tab (a target=_blank or ⌘-click link, a Shift-click,
 // window.open, Chrome's split view click): Cra may open it its own way instead (a Peek, a Little Window, a split
 // pane, another app), and then Chrome makes no tab (true), as the CEF bridge's OnBeforePopup and
-// OnOpenURLFromTab did (patches/cra-links.patch).
+// OnOpenURLFromTab did (patches/cra-links.patch). `keeps_opener`: the new page is one its opener holds on to
+// (window.open without noopener), which a Little Window keeps a pop-up rather than load in place (#1335).
 using LinkOpenHook = bool (*)(content::WebContents* source,
                               const GURL& url,
                               WindowOpenDisposition disposition,
-                              bool user_gesture);
+                              bool user_gesture,
+                              bool keeps_opener);
 inline LinkOpenHook g_link_open = nullptr;
 
 // An address no page loads (another app's, Cra's cra-boost:) from a page of Cra's: Cra asks about it over the
