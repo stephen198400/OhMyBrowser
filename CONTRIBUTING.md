@@ -28,7 +28,7 @@ you can send. Code is welcome too, within the few rules below.
   opening an issue or a PR.
 - **No account, and nothing shared.** Everything stays on the user's Mac: no usage stats, no
   crash reports, no update checks.
-- **Native first.** The app is AppKit and SwiftUI; web content uses Chrome’s framework with From’s native bridge.
+- **Native first.** The app is AppKit and SwiftUI; web content uses Chrome’s framework with OhMyBrowser’s native bridge.
 
 For anything bigger than a bug fix, open an issue or a
 [discussion](https://github.com/VictorKildahl/cra/discussions) first, so we can agree on
@@ -71,9 +71,9 @@ features ship and there are real examples to point at
 
 ## Getting set up
 
-    git clone https://github.com/VictorKildahl/cra.git
-    cd cra
-    scripts/build.sh          # fetches the Chromium engine and builds build/From.app
+    git clone https://github.com/stephen198400/OhMyBrowser.git
+    cd OhMyBrowser
+    scripts/build.sh          # fetches the Chromium engine and builds build/OhMyBrowser.app
     scripts/build.sh debug    # debug build
     scripts/dev.sh            # dev loop: debug CraDev.app, rebuilds + relaunches on save
 

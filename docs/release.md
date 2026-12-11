@@ -171,7 +171,7 @@ Order matters because each signature seals what is inside it:
 3. Sparkle's `Autoupdate` and `Updater.app`, then `Sparkle.framework` (its XPC services are
    removed: they are only for sandboxed apps)
 4. the five helper apps, each with `resources/CraHelper.entitlements`
-5. `From.app` with `resources/Cra.entitlements`
+5. `OhMyBrowser.app` with `resources/Cra.entitlements`
 
 The entitlements are the hardened-runtime exceptions Chromium needs (JIT, unsigned
 executable memory, library validation off, dyld environment variables), plus camera,
@@ -281,24 +281,24 @@ a patch to its update and full-hash protocol.
 
 ## Updates
 
-From updates itself the way Arc does, with [Sparkle 2](https://sparkle-project.org)
+OhMyBrowser updates itself the way Arc does, with [Sparkle 2](https://sparkle-project.org)
 (`scripts/fetch-sparkle.sh` puts a pinned, checksummed release in `vendor/sparkle`), from
 this fork's own feed. Upstream Cra's feed, key and download links are gone, so a copy of
-From can never update into upstream Cra. Every 8 hours it reads `SUFeedURL`
+OhMyBrowser can never update into upstream Cra. Every 8 hours it reads `SUFeedURL`
 (`https://pub-c4852373288c4ef5ad5315906e752ddb.r2.dev/mac/arm64/appcast.xml`, the public
 Cloudflare R2 bucket `from-updates`), downloads a newer zip in the background, installs it
-when From quits, or restarts into it by itself once the user is away. From menu ▸ Check for
+when OhMyBrowser quits, or restarts into it by itself once the user is away. OhMyBrowser menu ▸ Check for
 Updates… and Settings ▸ Advanced ▸ "Automatic updates" are the controls. Details and Arc's
 original are in `docs/arc-reverse-engineering.md` ("Software updates").
 
 - **Signing key.** Updates are accepted only when the zip carries an EdDSA signature
   matching `SUPublicEDKey` in `resources/Info.plist`. The private key is in the login
-  keychain of the Mac that made it (`vendor/sparkle/bin/generate_keys --account From`,
+  keychain of the Mac that made it (`vendor/sparkle/bin/generate_keys --account From`; the account keeps the old name,
   made 13 Nov 2026); `release.sh` checks it matches before building. Back it up
   (`generate_keys --account From -x <file>`, kept outside the repo): without it, installed
   copies can never be updated again.
 - **Appcast.** `release.sh` copies the Apple silicon zip to
-  `build/dist/update/From-<version>-<build>.zip` and runs `scripts/appcast.sh`, which signs
+  `build/dist/update/OhMyBrowser-<version>-<build>.zip` and runs `scripts/appcast.sh`, which signs
   it and writes `build/dist/update/appcast.xml` with the archive's URL next to the feed;
   `release.sh` then checks the version, URL and signature (`sign_update --verify`).
   `--notes <file.html>` adds release notes to the update window.
@@ -314,11 +314,11 @@ original are in `docs/arc-reverse-engineering.md` ("Software updates").
 - **Dev builds** (`0.0.0-dev`) have no feed (`build.sh` drops `SUFeedURL` unless
   `CRA_RELEASE=1`), so they never replace themselves with a release. To try the updater end
   to end, `scripts/test-update.sh` builds an old and a new copy, serves the new one from a
-  local appcast and opens the old one as CraTest next to your From
+  local appcast and opens the old one as CraTest next to your OhMyBrowser
   (`CRA_UPDATE_FEED=http://127.0.0.1:8889/appcast.xml`, `CRA_UPDATE_IDLE_SECONDS=0` for the
   automatic restart).
 - A copy installed before the updater came back (a dev build, or 0.0.0-dev) updates once by
-  hand: install `build/dist/From.dmg` from the first release.
+  hand: install `build/dist/OhMyBrowser.dmg` from the first release.
 
 ## The Chromium engine (CEF)
 

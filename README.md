@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="brand/from-icon.png" alt="From logo" width="128" height="128">
+  <img src="brand/from-icon.png" alt="OhMyBrowser logo" width="128" height="128">
 </p>
 
-<h1 align="center">Cra</h1>
+<h1 align="center">OhMyBrowser</h1>
 
 <p align="center">
   A native macOS browser with a sidebar instead of a tab strip.<br>
@@ -10,25 +10,23 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><b>Download for macOS</b></a> ·
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
-  <a href="https://crabrowser.app">crabrowser.app</a> ·
-  <a href="https://crabrowser.app/release-notes">What's new</a> ·
-  <a href="https://crabrowser.app/help">Help</a> ·
-  <a href="https://discord.gg/nQMSBTgFRy">Discord</a>
+  <a href="https://github.com/stephen198400/OhMyBrowser/releases/latest/download/OhMyBrowser.dmg"><b>Download for macOS</b></a> ·
+  <a href="https://github.com/stephen198400/OhMyBrowser/releases/latest/download/OhMyBrowser-Intel.dmg">Intel Mac</a> ·
+  <a href="https://github.com/stephen198400/OhMyBrowser/releases">What's new</a> ·
+  <a href="https://github.com/VictorKildahl/cra">Based on Cra</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/VictorKildahl/cra?label=release"></a>
+  <a href="https://github.com/stephen198400/OhMyBrowser/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/stephen198400/OhMyBrowser?label=release"></a>
   <img alt="macOS 14+, Apple silicon and Intel" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon%20%26%20Intel-lightgrey">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/VictorKildahl/cra"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/stephen198400/OhMyBrowser"></a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/cra.jpg" alt="Cra with favorites, a space with pinned tabs and folders, and a split view in the sidebar" width="760">
+  <img src="docs/screenshots/cra.jpg" alt="OhMyBrowser with favorites, a space with pinned tabs and folders, and a split view in the sidebar" width="760">
 </p>
 
-Arc ends on 22 December 2026. Cra keeps the parts of it worth keeping: spaces, pinned tabs
+Arc ends on 22 December 2026. OhMyBrowser keeps the parts of it worth keeping: spaces, pinned tabs
 that remember where they started, favorites, a command bar that searches everything,
 Today tabs that archive themselves, split view, Little Windows and Arc's keyboard
 shortcuts. Import your Arc sidebar in one go and carry on where you left off.
@@ -39,18 +37,18 @@ Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
 ## Install
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
+  <a href="https://github.com/stephen198400/OhMyBrowser/releases/latest/download/OhMyBrowser.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
 </p>
 
 <p align="center">
-  Open the DMG and drag Cra to Applications.<br>
-  It's signed and notarized by Apple, and keeps itself up to date.<br>
-  On an Intel Mac, download <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Cra-Intel.dmg</a> instead.
+  Open the DMG and drag OhMyBrowser to Applications. It keeps itself up to date.<br>
+  An ad-hoc signed release says so in its notes, with the one-time steps to open it.<br>
+  On an Intel Mac, download <a href="https://github.com/stephen198400/OhMyBrowser/releases/latest/download/OhMyBrowser-Intel.dmg">OhMyBrowser-Intel.dmg</a> instead.
 </p>
 
 ## Coming from Arc
 
-| Arc feature | Cra |
+| Arc feature | OhMyBrowser |
 |---|:---:|
 | Spaces | ✅ |
 | Pinned tabs | ✅ |
@@ -76,11 +74,9 @@ Embedded Framework, so sites and Chrome extensions work as they do in Chrome.
 | Notes | Left out: Arc itself no longer makes new Notes |
 | Ask on Page | On-device Apple Intelligence. Enable it in Settings ▸ Advanced ▸ Search, then press ⌘F on a page. |
 
-The [roadmap](https://crabrowser.app/roadmap) lists what's next.
-
 ## Import
 
-From ▸ Import Bookmarks… (also Settings ▸ Advanced) brings another browser's bookmarks onto
+OhMyBrowser ▸ Import Bookmarks… (also Settings ▸ Advanced) brings another browser's bookmarks onto
 the bookmarks bar: its bar onto the bar, the rest into Other Bookmarks.
 
 - **Chrome, Brave, Edge, Opera, Vivaldi, Chromium, Helium:** read from the browser's profiles.
@@ -92,7 +88,7 @@ history, passwords, sign-ins or extensions.
 
 ## Keyboard
 
-Cra uses Arc's defaults, and every one can be changed in Settings ▸ Shortcuts. The ones
+OhMyBrowser uses Arc's defaults, and every one can be changed in Settings ▸ Shortcuts. The ones
 you'll use most:
 
 | Shortcut | Action |
@@ -115,37 +111,23 @@ you'll use most:
 | <kbd>⌃</kbd> <kbd>D</kbd> | Developer Mode |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>I</kbd> | DevTools |
 
-Pages get the first chance at shortcuts Cra doesn't reserve, like in Chrome, so ⌘F in
-Google Docs works. The [full list](https://crabrowser.app/shortcuts) is on the site.
+Pages get the first chance at shortcuts OhMyBrowser doesn't reserve, like in Chrome, so ⌘F in
+Google Docs works. Settings ▸ Shortcuts has the full list.
 
 ## Privacy and security
 
-Cra has no account, and it shares nothing about how you use it: no usage stats, no crash
+OhMyBrowser has no account, and it shares nothing about how you use it: no usage stats, no crash
 reports; the only request it makes on its own is the update check, which sends nothing about you. Spaces, tabs and the archive are plain JSON in
 `~/Library/Application Support/Cra`. A built-in blocker stops
 requests to more than 22,000 ad and tracker domains.
 
 Pages run in Chromium's sandbox with site isolation, passwords and cookies are encrypted
 with a key in your Keychain, and new Chromium releases are checked daily; this fork updates
-itself (Sparkle, from its own signed feed) to pick them up. [crabrowser.app/security](https://crabrowser.app/security) says what is
-and isn't covered. To report a vulnerability, see [SECURITY.md](SECURITY.md).
-
-## Support Cra
-
-Cra is free and open source and has no investors or ads. If it earns a place on your Mac,
-sponsoring it pays for the Chromium updates, the Apple signing and the time it takes to
-keep a browser going. It unlocks nothing in the app, and every feature stays free for
-everyone.
-
-<p align="center">
-  <a href="https://github.com/sponsors/VictorKildahl"><img alt="Sponsor on GitHub" src="docs/assets/sponsor.png" width="272" height="60"></a>
-</p>
-
-<p align="center"><a href="https://crabrowser.app/support">Where the money goes</a></p>
+itself (Sparkle, from its own signed feed) to pick them up. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
-    scripts/build.sh          # fetches the Chromium engine and builds build/From.app
+    scripts/build.sh          # fetches the Chromium engine and builds build/OhMyBrowser.app
     scripts/run.sh            # build if needed, then open
     scripts/dev.sh            # legacy CEF dev loop: debug CraDev.app, rebuilds + relaunches on save
 
@@ -155,5 +137,6 @@ layout, scripting hooks and test instances.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Arc is a trademark of The Browser Company. Cra is an
-independent project and is not affiliated with it.
+MIT, see [LICENSE](LICENSE). OhMyBrowser is a fork of
+[Cra](https://github.com/VictorKildahl/cra) by Victor Kildahl. Arc is a trademark of The Browser
+Company; OhMyBrowser is an independent project and is not affiliated with it.

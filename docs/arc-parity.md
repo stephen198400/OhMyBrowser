@@ -40,14 +40,14 @@ or Arc-only service), per CONTRIBUTING.md.
 | Restore windows from previous session | Settings ▸ Advanced | done | Settings ▸ Advanced; off keeps the window in use last. |
 | Block Cookie Banners | Settings ▸ General | done | Settings ▸ Privacy; hides the common consent managers' banners (CookieBanners), off by default as in Arc. |
 | Archive Little Arcs after | Settings ▸ Links (6 hours default) | done | Settings ▸ Tabs ▸ Links; a Little Window left alone that long closes into the archive. |
-| Previews (Gmail, Calendar on Favorites) | Settings ▸ General ▸ Previews Settings…, a Calendar favorite's menu ▸ Live Calendar | *skip* | Removed from From (Nov 2026), with Live Calendar. The measurements stay in "Previews, measured". |
-| Join Meeting ⌃⌘J | Shortcuts | *skip* | Needs Live Calendar, removed from From. |
-| Music notes on a playing favorite | A favorite on a music site, while it plays | *skip* | Decorative; From removed it (Nov 2026). |
+| Previews (Gmail, Calendar on Favorites) | Settings ▸ General ▸ Previews Settings…, a Calendar favorite's menu ▸ Live Calendar | *skip* | Removed from OhMyBrowser (Nov 2026), with Live Calendar. The measurements stay in "Previews, measured". |
+| Join Meeting ⌃⌘J | Shortcuts | *skip* | Needs Live Calendar, removed from OhMyBrowser. |
+| Music notes on a playing favorite | A favorite on a music site, while it plays | *skip* | Decorative; OhMyBrowser removed it (Nov 2026). |
 | Troubleshooting menu | Help ▸ Troubleshooting: Record Trace, Open Task Manager, Reveal Arc Data, Copy Arc Info | done | Export Diagnostics…, Open Task Manager (Chrome's), Reveal Cra Data, Copy Cra Info; Record Trace is Arc-internal. |
 | Page zoom | View ▸ Zoom In / Zoom Out / Zoom to Actual Size (⌘+ ⌘− ⌘0): Chrome's steps (100 → 110 → 125 %), each one shown as a toast at the page's top right ("125%", "100%"), gone after about 4.9 s or a click | done | Measured in Arc 1.174.3 (26 Nov 2026): the same ShinyToast as every other toast; no lasting badge in the address bar or sidebar field. `PageZoomSteps` (CraCore), `page-zoom-toast` scenario (#856). |
 | Help menu | Getting Started, Release Notes, Contact the Team, Visit Help Center, Restore Data | done | Cra Help (Arc's Help Center and Getting Started guide), Release Notes, Report an Issue… (Contact the Team), Essential Keyboard Shortcuts, Troubleshooting ▸ Task Manager / Reveal Data / Copy Info. *skip*: Restore Data and Export Arc Notes (Arc's account and Notes), Record Trace (chrome://tracing is a developer tool). |
 | Ad blocker upsell card, Sync, Account, Membership card, Share Arc, Sign Out, Send to Dia, Share Space | | *skip* | Account/cloud. |
-| Max: 5-Second Previews, Tidy Tabs, Tidy Tab Titles, Tidy Downloads | Settings ▸ Max | *skip* | Removed from From (Nov 2026); Arc's own notes stay in arc-reverse-engineering.md. |
+| Max: 5-Second Previews, Tidy Tabs, Tidy Tab Titles, Tidy Downloads | Settings ▸ Max | *skip* | Removed from OhMyBrowser (Nov 2026); Arc's own notes stay in arc-reverse-engineering.md. |
 | Max: Instant Links, ChatGPT in the Command Bar, New ChatGPT Message ⌥⌘G | Settings ▸ Max | *skip* | Cloud AI partners. |
 
 ## 2. Menu bar and shortcuts
@@ -105,7 +105,7 @@ a second ⌘W in a row lands on the Today neighbour or, for a pinned tab, on not
 | Profiles | "New documents" app (Arc's Notes/Easels); Privacy, Passwords, Credit Cards and Notifications done |
 | Links | "Open Little Arc when clicking on links with ⌥⌘ held"; Archive Little Windows after done |
 | Advanced | Shared Quotes (arc.net) (the rest done) |
-| Icon | From has no icon picker (removed Nov 2026); icons saved earlier still show |
+| Icon | OhMyBrowser has no icon picker (removed Nov 2026); icons saved earlier still show |
 
 Cra's own, not in Arc, which has no extension side panel (after Dia 1.59, measured on a 2x capture 1 Dec 2026):
 Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page", off by default. The panel's header
@@ -159,7 +159,7 @@ Arc's close button and shows no name tip while the card is up (`TabHoverCard`, s
 
 - Previews cards, 8 Nov 2026: see "Previews, measured".
 
-- Music notes over a playing favorite, 10 Nov 2026: removed in From (decorative). The Arc
+- Music notes over a playing favorite, 10 Nov 2026: removed in OhMyBrowser (decorative). The Arc
   measurements stay in
   [the research notes](arc-reverse-engineering.md#music-notes-on-a-playing-favorite-arc-11721-build-90370-10-nov-2026).
 

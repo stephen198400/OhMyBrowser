@@ -6,7 +6,7 @@ Notes for working on the code. How to send a change is in
 
 ## Build
 
-    scripts/build.sh          # fetches the Chromium engine and builds build/From.app
+    scripts/build.sh          # fetches the Chromium engine and builds build/OhMyBrowser.app
     scripts/build.sh debug    # debug build
     scripts/run.sh            # build if needed, then open; --rebuild [debug] forces a build
     scripts/dev.sh            # legacy CEF dev loop: debug CraDev.app, rebuilds + relaunches on save (~4 s)
@@ -19,7 +19,7 @@ you.
 
 Requirements: macOS 14+ on Apple silicon, Xcode 16+, about 1 GB of disk for the engine and the
 build products. `CRA_ARCH=x86_64 scripts/build.sh` cross-compiles the
-Intel app into `build/x86_64/From.app` (another ~1 GB); every release ships both.
+Intel app into `build/x86_64/OhMyBrowser.app` (another ~1 GB); every release ships both.
 
 Cra runs on Chrome's own framework with a thin layer of Cra's code built into it: the engine
 ([chromium-engine.md](chromium-engine.md)). `scripts/fetch-engine.sh` pins its version and downloads it into
@@ -307,7 +307,7 @@ script, so it cannot overwrite a framework still in use.
 Cra is single-instance and the installed copy receives every `from://` URL, so test a
 build next to your daily Cra with its own data folder and a command file:
 
-    CRA_DATA_DIR=/tmp/cra-test CRA_COMMAND_FILE=/tmp/cra-test.cmd build/From.app/Contents/MacOS/From &
+    CRA_DATA_DIR=/tmp/cra-test CRA_COMMAND_FILE=/tmp/cra-test.cmd build/OhMyBrowser.app/Contents/MacOS/OhMyBrowser &
     echo "from://action/newTab" >> /tmp/cra-test.cmd
 
 Every line appended to `CRA_COMMAND_FILE` is handled like a `from://` URL, including the
@@ -428,7 +428,7 @@ raw `NSVisualEffectView.Material` value, `alpha` scales the gradient opacity.
 
 ## Brand assets
 
-This fork has one logo, the From icon: `resources/AppIcon.icns`, with PNG copies in
+This fork has one logo, the OhMyBrowser icon: `resources/AppIcon.icns`, with PNG copies in
 `resources/brand`, `resources/app-icons/segments.png` and `brand/from-icon.png`. The marketing site lives in a separate private repository.
 
 ## Releasing
@@ -439,6 +439,3 @@ publishes a release. Releases with UI changes get short clips on the release not
 (`scripts/clips`, `.claude/skills/release-clips`). See [release.md](release.md) for the
 one-time certificate setup.
 
-## MCP
-
-See [Agents in Cra (MCP)](mcp.md) for setup, tools and access boundaries.

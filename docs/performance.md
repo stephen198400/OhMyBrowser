@@ -3,7 +3,7 @@
 Cra records its own performance on the Mac it runs on (GitHub #91): main-thread stalls with
 what Cra did just before, CPU and memory per process, tab timings, and how the last session
 ended. Settings ▸ Performance shows it; Help ▸ Export Diagnostics adds `perf.json` and the
-hang files to the zip. It is off by default in From (Settings ▸ Performance switches it on), and nothing
+hang files to the zip. It is off by default in OhMyBrowser (Settings ▸ Performance switches it on), and nothing
 leaves the Mac unless the user exports it.
 
 ## Layers
