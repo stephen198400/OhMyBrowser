@@ -59,34 +59,25 @@ if [ "${1:-}" != core ]; then
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
   suite "Peek dismiss panel" scripts/test-peek-dim-panel.sh
-  suite "Capture overlay" scripts/test-capture-overlay.sh
   suite "Dialogs" scripts/test-dialogs.sh
   suite "Sidebar creation menu" scripts/test-sidebar-creation-menu.sh
   suite "Easel canvas" scripts/test-easel-canvas.sh
   suite "Extension state" scripts/test-extension-state.sh
   suite "Extension store migration" scripts/test-extension-store-migration.sh
-  suite "Store and bookmark import" scripts/test-store.sh
+  suite "Store" scripts/test-store.sh
   suite "Site icons" scripts/test-site-icons.sh
   suite "DNS provider menu" scripts/test-dns-provider-menu.sh
   suite "Policies" scripts/test-policies.sh
   suite "Content blocker" scripts/test-content-blocker.sh
-  suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
   suite "Command bar typing undo" scripts/test-field-typing-undo.sh
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Key bindings" scripts/test-key-bindings.sh
-  suite "Perf recorder" scripts/test-perf.sh
-  suite "Ask on Page DOM" scripts/test-ask-on-page-content.sh
-  suite "Ask on Page quote scripts" scripts/test-ask-on-page-quotes.sh
-  suite "Ask on Page service" scripts/test-ask-on-page-service.sh
-  suite "Ask on Page lifecycle" scripts/test-ask-on-page-lifecycle.sh
-  suite "MCP transport" scripts/test-mcp-transport.sh
   suite "CEF download" python3 Tests/test_cef_download.py
   suite "Docked window accessibility" scripts/test-docked-window-accessibility.sh
   suite "Window content grabber" scripts/test-window-content-grabber.sh
   suite "Back and Forward history menu" scripts/test-back-forward-menu.sh
-  suite "WebKit stores" scripts/test-webkit-stores.sh
   suite "Emoji label" scripts/test-emoji-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh

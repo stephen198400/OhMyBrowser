@@ -4,7 +4,7 @@ import Observation
 import SQLite3
 
 /// The production store, booted through AppComposition with a manual clock and a throwaway
-/// data folder: timed work (auto-archive, tab sleep cadence) runs in milliseconds. The bookmark
+/// data folder: timed work (auto-archive, tab sleep cadence) runs in milliseconds. The extension
 /// import reads a made-up Chromium profile (Tests/Fixtures/Chromium).
 @main
 enum StoreTests {
@@ -17,108 +17,118 @@ enum StoreTests {
         // Before AppPaths reads it: it is fixed for the process.
         setenv("CRA_DATA_DIR", data.path, 1)
 
-        chromiumBookmarks()
-        chromiumBookmarksImport()
-        chromiumManifestV2Import()
-        autoArchive()
-        autoArchiveCounts()
-        restoredWithoutSelectingOutlivesTheNextArchivePass()
-        longAutoArchive()
-        profileAutoArchive()
-        tabSleepCadence()
-        tabRestTimes()
-        integrity()
-        stampsUseTheClock()
-        visitsRememberTheirProfile()
-        littleWindowArchiveKeepsItsProfile()
-        aLateTitleRetitlesTheVisit()
-        historyFromBeforeProfilesTakesThemFromChromium()
-        persistenceFaults()
-        incognitoStaysOffDisk()
-        sidebarSaveWaitsForQuiet()
-        sidebarSaveHasAMaxWait()
-        incognitoKeepsItsSpacesProfile()
-        blankWindowKeepsItsSpacesProfile()
-        mcpExcludesPrivateTabs()
-        pinnedURL()
-        tabFavicons()
-        folderSymbols()
-        moveTabToSpace()
-        moveTabToFolder()
-        moveFolderToSpace()
-        folderPeek()
-        folderPeekAfterClosing()
-        collapsedPinnedPeek()
-        closeSuccessor()
+        // scripts/test-store.sh runs the tests in `apart` in processes of their own, beside the rest.
+        let arguments = CommandLine.arguments
+        if arguments.contains("--parts") { return print(apart.map(\.name).joined(separator: "\n")) }
+        if let i = arguments.firstIndex(of: "--part") {
+            guard i + 1 < arguments.count, let part = apart.first(where: { $0.name == arguments[i + 1] }) else {
+                FileHandle.standardError.write(Data("FAIL: --part names none of \(apart.map(\.name))\n".utf8))
+                exit(2)
+            }
+            part.run()
+            return print("Store, \(part.name): \(checks) checks passed")
+        }
+
+        // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
+        // beside the parts in `apart` (each test sets up its own store and clock).
+        let rest: [@MainActor () throws -> Void] = [
+            { chromiumManifestV2Import() },
+            { autoArchive() },
+            { autoArchiveCounts() },
+            { restoredWithoutSelectingOutlivesTheNextArchivePass() },
+            { longAutoArchive() },
+            { profileAutoArchive() },
+            { tabSleepCadence() },
+            { tabRestTimes() },
+            { integrity() },
+            { stampsUseTheClock() },
+            { visitsRememberTheirProfile() },
+            { littleWindowArchiveKeepsItsProfile() },
+            { aLateTitleRetitlesTheVisit() },
+            { historyFromBeforeProfilesTakesThemFromChromium() },
+            { persistenceFaults() },
+            { incognitoStaysOffDisk() },
+            { sidebarSaveWaitsForQuiet() },
+            { sidebarSaveHasAMaxWait() },
+            { incognitoKeepsItsSpacesProfile() },
+            { blankWindowKeepsItsSpacesProfile() },
+            { pinnedURL() },
+            { tabFavicons() },
+            { folderSymbols() },
+            { moveTabToSpace() },
+            { moveTabToFolder() },
+            { moveFolderToSpace() },
+            { folderPeek() },
+            { folderPeekAfterClosing() },
+            { collapsedPinnedPeek() },
+            { closeSuccessor() },
             { openLinkInSplitAddsAtTheEnd() },
             { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: true) },
             { closeSuccessorWalksFurtherBack() },
-        favoritesEmptyState()
-        sharedFavorites()
-        selectSharedFavoriteInSpace()
-        removedFavoriteComesBackOnUndo()
-        profileTabsSpaceBySpace()
-        newDocumentApps()
-        themePreview()
-        linkGroupsFormAndGo()
-        pinnedLinkGroupsGather()
-        littleWindowProfile()
-        tabGroups()
-        dropOnPinnedTabSplits()
-        reopenClosedTabs()
-        reopenClosedPinnedTabs()
-        reopenClosedTabInThisSpaceOnly()
-        reopenClosedTabWhereItWas()
-        reopenClosedTabAfterTheListChanged()
-        duplicateFavoritesAndSplits()
-        optionDragCopiesTab()
-        windowsShareTheSidebar()
-        clearTodayArchivesInOnePass()
-        settingsSync()
-        twoUsersOfOneMacSync()
-        syncKeepsASplitMadeWhileTheOtherMacLooked()
-        thinSplitsGoOnLoad()
-        syncLeavesBlankWindowsOnTheirMac()
-        blankWindows()
-        blankWindowWithoutItsWindow()
-        tornOffTabMovesToABlankWindow()
-        tornOffTabKeepsItsProfile()
-        archiveTabsBelow()
-        archiveTabsAboveAndOthers()
-        splitIconAndReset()
-        numberedSidebarItems()
-        clearTodayKeepsSelectedAndPlaying()
-        tabsMenuCountsStopEarly()
-        allFoldersExpanded()
-        dropIntoFolderGoesOnTop()
-        dropOnCollapsedSpaceNamePins()
-        revealInSidebar()
-        oneWindowAtLaunch()
-        openLinkInSplit()
-        fullSplitTakesNoMorePanes()
-        backToReferrer()
-        recentTabsTakeBackgroundTabs()
-        chromePagesLeaveIncognito()
-        recentTabsInAllSpacesGoBack()
-        recentCardsKeepSplitsWhole()
-        incognitoSpaceKeepsItsContext()
-        newWindowsTakeTheLastSidebarChoice()
-        rerouteTabKeepsOriginSelection()
+            { favoritesEmptyState() },
+            { sharedFavorites() },
+            { selectSharedFavoriteInSpace() },
+            { removedFavoriteComesBackOnUndo() },
+            { profileTabsSpaceBySpace() },
+            { newDocumentApps() },
+            { themePreview() },
+            { linkGroupsFormAndGo() },
+            { pinnedLinkGroupsGather() },
+            { littleWindowProfile() },
+            { tabGroups() },
+            { dropOnPinnedTabSplits() },
+            { reopenClosedTabs() },
+            { reopenClosedPinnedTabs() },
+            { reopenClosedTabInThisSpaceOnly() },
+            { reopenClosedTabWhereItWas() },
+            { reopenClosedTabAfterTheListChanged() },
+            { duplicateFavoritesAndSplits() },
+            { optionDragCopiesTab() },
+            { windowsShareTheSidebar() },
+            { clearTodayArchivesInOnePass() },
+            { settingsSync() },
+            { twoUsersOfOneMacSync() },
+            { syncKeepsASplitMadeWhileTheOtherMacLooked() },
+            { thinSplitsGoOnLoad() },
+            { syncLeavesBlankWindowsOnTheirMac() },
+            { blankWindows() },
+            { blankWindowWithoutItsWindow() },
+            { tornOffTabMovesToABlankWindow() },
+            { tornOffTabKeepsItsProfile() },
+            { archiveTabsBelow() },
+            { archiveTabsAboveAndOthers() },
+            { splitIconAndReset() },
+            { numberedSidebarItems() },
+            { clearTodayKeepsSelectedAndPlaying() },
+            { tabsMenuCountsStopEarly() },
+            { allFoldersExpanded() },
+            { dropIntoFolderGoesOnTop() },
+            { dropOnCollapsedSpaceNamePins() },
+            { revealInSidebar() },
+            { oneWindowAtLaunch() },
+            { openLinkInSplit() },
+            { fullSplitTakesNoMorePanes() },
+            { backToReferrer() },
+            { recentTabsTakeBackgroundTabs() },
+            { chromePagesLeaveIncognito() },
+            { recentTabsInAllSpacesGoBack() },
+            { recentCardsKeepSplitsWhole() },
+            { incognitoSpaceKeepsItsContext() },
+            { newWindowsTakeTheLastSidebarChoice() },
+            { rerouteTabKeepsOriginSelection() },
+        ]
+        var share = (k: 0, n: 1)
+        if let i = arguments.firstIndex(of: "--rest") {
+            let kn = i + 1 < arguments.count ? arguments[i + 1].split(separator: "/").compactMap({ Int($0) }) : []
+            guard kn.count == 2, kn[1] > 0, (1...kn[1]).contains(kn[0]) else {
+                FileHandle.standardError.write(Data("FAIL: --rest takes k/n\n".utf8))
+                exit(2)
+            }
+            share = (kn[0] - 1, kn[1])
+        }
+        for (index, test) in rest.enumerated() where index % share.n == share.k { try test() }
+        for part in apart where !arguments.contains("--rest") { part.run() }
         print("Store: \(checks) checks passed")
-    }
-
-    /// From ▸ Import Bookmarks… from a Chrome-family profile (Tests/Fixtures/Chromium/Default): the
-    /// bar keeps folders with web pages, drops empty folders and file: links; other and mobile
-    /// bookmarks come after.
-    private static func chromiumBookmarks() {
-        let profile = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Chromium/Default")
-        let marks = BookmarkImport.chromium(bookmarksFile: (try? Data(contentsOf: profile.appendingPathComponent("Bookmarks"))) ?? Data())
-        expect(marks.bar.map(\.title) == ["Docs", "Reading"] && marks.bar[1].children?.map(\.url) == ["https://example.com/read"],
-               "the bookmarks bar keeps folders with web pages, drops empty folders and file: links")
-        expect(marks.other.map(\.url) == ["https://example.com/other"], "other and mobile bookmarks come after")
-        expect(ExtensionImporter.disabledIDs(inProfile: profile).contains("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
-               && !ExtensionImporter.disabledIDs(inProfile: profile).contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-               "an extension with disable_reasons is off, one in state 1 is on")
     }
 
     /// Every store in this process loads what earlier tests' stores saved to the one data folder, with
@@ -251,23 +261,6 @@ enum StoreTests {
         let web = store.createTab(url: "https://example.com", select: true, window: incognito.id)
         expect(store.isIncognito(item: web.id), "and so does a web page")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
-    }
-
-    /// Importing a Chrome-family browser's bookmarks fills Cra's own (BookmarkStore): its bar on the
-    /// Bookmarks Bar, the rest in Other Bookmarks, and importing again adds nothing twice.
-    @MainActor
-    private static func chromiumBookmarksImport() {
-        let userData = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Chromium")
-        let marks = BookmarkImport.chromium(userData: userData, browser: "Chrome")
-        expect(marks.bar.map(\.title) == ["Docs", "Reading"], "the profile's bar is found under User Data")
-        let bookmarks = BookmarkStore.shared
-        bookmarks.importBookmarks(bar: marks.bar, other: marks.other)
-        expect(bookmarks.barItems.map(\.title) == ["Docs", "Reading"], "the bar's bookmarks land on the Bookmarks Bar")
-        expect(bookmarks.isBookmarked(url: "https://example.com/read"), "a folder's bookmark is found")
-        expect(bookmarks.otherItems.compactMap(\.url) == ["https://example.com/other"], "the rest go into Other Bookmarks")
-        let before = bookmarks.tree
-        expect(bookmarks.importBookmarks(bar: marks.bar, other: marks.other) == 0 && bookmarks.tree == before,
-               "importing again adds no bookmark twice")
     }
 
     // promise: #228
@@ -434,14 +427,14 @@ enum StoreTests {
     }
 
     // promise: #136
-    /// Tabs rest on Arc 1.171's own numbers (#136): a page out of sight 30 minutes is voted to
-    /// freeze, one out of sight 4 hours sleeps, and the 10 tabs used last are never touched.
+    /// Tabs rest on OhMyBrowser's own numbers, the owner's choice over Arc 1.171's (#136, 508261cf): a page out of
+    /// sight 5 minutes is voted to freeze (Arc: 30 minutes), one out of sight 30 minutes sleeps (Arc: 4 hours), and the
+    /// 5 tabs used last are kept (Arc: 10).
     private static func tabRestTimes() {
-        expect(AppComposition.tabFreezeAfter == 30 * 60, "a hidden page is voted to freeze after 30 minutes, Arc's timeToFreezeTab")
-        expect(TabSleepPolicy.timer(AppSettings().tabSleepAfter).hiddenFor == 4 * 3600 && AppSettings().tabSleepTimerEnabled,
-               "a hidden page sleeps after 4 hours, with no setting to turn on, Arc's timeToDiscardTab")
-        expect(TabSleepPolicy.protectedRecentTabs == 10 && TabSleepPolicy.timer(AppSettings().tabSleepAfter).keepsRecentTabs,
-               "the 10 tabs used last keep their pages, Arc's protectedLRUTabCount")
+        expect(AppComposition.tabFreezeAfter == 5 * 60, "a hidden page is voted to freeze after 5 minutes (Arc's timeToFreezeTab is 30)")
+        expect(TabSleepPolicy.timer(AppSettings().tabSleepAfter).hiddenFor == 30 * 60 && AppSettings().tabSleepTimerEnabled,
+               "a hidden page sleeps after 30 minutes, with no setting to turn on (Arc's timeToDiscardTab is 4 hours)")
+        expect(TabSleepPolicy.protectedRecentTabs == 5, "the 5 tabs used last keep their pages (Arc's protectedLRUTabCount is 10)")
     }
 
     /// The integrity check stays quiet through ordinary changes and names a broken link.
@@ -623,21 +616,6 @@ enum StoreTests {
         expect(CraLog.faultCount == before + 2, "a value JSON can't hold is a fault, not a silent skip")
         JSONStore<[String]>("missing-folder/x.json").saveNow(["x"])
         expect(CraLog.faultCount == before + 3, "a write that fails is a fault")
-    }
-
-    @MainActor
-    private static func mcpExcludesPrivateTabs() {
-        let store = AppComposition(clock: ManualScheduler()).store
-        let normal = store.createTab(url: "https://example.com/public")
-        let privateWindow = store.addIncognitoWindow(frame: nil)
-        let secret = store.createTab(url: "https://example.com/private", window: privateWindow.id)
-        expect(store.mcpTab(normal.id)?.id == normal.id, "MCP accepts a normal tab")
-        expect(store.mcpTab(secret.id) == nil, "MCP refuses private tabs even by known ID")
-        expect(!store.allTabs().filter { store.mcpTab($0.id) != nil }.contains { $0.id == secret.id },
-               "MCP discovery excludes private tabs")
-        expect(store.mcpTab(UUID()) == nil, "MCP refuses unknown IDs")
-        expect(store.spaces.values.allSatisfy { store.mcpTab($0.todayContainerID) == nil },
-               "MCP refuses containers")
     }
 
     // promise: #620
@@ -1754,28 +1732,6 @@ enum StoreTests {
         expect(listed() == [g.id], "off: a closed folder adds none of its tabs")
     }
 
-    /// Change Icon…'s search on a folder (PR #1185): any SF Symbol, saved beside Arc's glyph, one replacing the other.
-    @MainActor private static func folderSystemSymbols() {
-        let store = AppComposition(clock: ManualScheduler()).store
-        let folder = store.createFolder(named: "Home", in: store.focusedSpace.pinnedContainerID)
-        store.setFolderSymbol(.code, for: folder.id)
-        store.setFolderIconPick(.system("house.fill"), for: folder.id)
-        expect(store.item(folder.id)?.folderIconPick == .system("house.fill") && store.item(folder.id)?.folderSymbol == nil,
-               "an SF Symbol replaces Arc's glyph")
-        store.setFolderIconPick(.system("leaf"), for: store.focusedSpace.pinnedContainerID)
-        expect(store.item(store.focusedSpace.pinnedContainerID)?.folderSystemSymbol == nil, "SF Symbols are only set on folders")
-        store.saveAll()
-        let reloaded = AppComposition(clock: ManualScheduler()).store
-        expect(reloaded.item(folder.id)?.folderIconPick == .system("house.fill"), "a folder's SF Symbol survives a store reload")
-        reloaded.setFolderSymbol(.star, for: folder.id)
-        expect(reloaded.item(folder.id)?.folderIconPick == .arc(.star) && reloaded.item(folder.id)?.folderSystemSymbol == nil,
-               "Arc's glyph replaces the SF Symbol")
-        reloaded.setFolderIconPick(.system("house.fill"), for: folder.id)
-        reloaded.setFolderIconPick(nil, for: folder.id)
-        expect(reloaded.item(folder.id)?.folderIconPick == nil, "Remove Icon clears an SF Symbol")
-        reloaded.saveAll()
-    }
-
     @MainActor
     private static func folderSymbols() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -2401,10 +2357,10 @@ enum StoreTests {
         guard let space = store.space(sid) else { return expect(false, "set up: the space Reopen closed groups") }
         let today = space.todayContainerID, pinned = space.pinnedContainerID
         func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
-        // AppDelegate.undoClosedTab: the last Tidy, then a removed favorite, then what ⇧⌘T reopens, with ⌘Z's own step
+        // AppDelegate.undoClosedTab: a removed favorite, then what ⇧⌘T reopens, with ⌘Z's own step
         // after Delete Folder.
         func commandZ() {
-            if store.undoTidy() || store.undoRemoveFavorite() { return }
+            if store.undoRemoveFavorite() { return }
             store.reopenLastClosed(undo: true)
         }
         // The header's ✕ (SpaceListView.closeTabGroup): the record first, then each tab, the open one last (closeTabs).
@@ -2501,32 +2457,6 @@ enum StoreTests {
         expect(store.item(docs) == docsBefore && store.item(project)?.children == [p1, docs, p3] && store.isPinned(p2),
                "⌘Z after Delete Folder on Docs puts it back in Project, in its place, p2 pinned in it")
 
-        // A Tidy Tabs group closed on cards: the ✕ archives both tabs and the group goes; ⇧⌘T brings it back, closed.
-        guard let made = tidyGroup(in: store, space: "Reopen closed Tidy"), let tidyToday = store.space(made.sid)?.todayContainerID
-        else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
-        store.settings.folderCards = true
-        store.setExpanded(made.group, false)
-        guard let readingBefore = store.item(made.group) else { return expect(false, "set up: Reading") }
-        let tidyList = list(tidyToday)
-        pressClose(made.group)
-        expect(store.item(made.group) == nil && list(tidyToday) == tidyList.filter { $0 != made.group },
-               "set up: the ✕ takes Reading away with its tabs")
-        store.reopenLastClosed()
-        expect(store.item(made.group) == readingBefore && list(tidyToday) == tidyList && !store.isExpanded(made.group),
-               "a Tidy Tabs group comes back as one, with its tabs, in its place, closed on cards as it was")
-
-        // The ✕ on Reading again, but one tab's page asks and Cancel keeps it (MainWindowController.askPagesBeforeClosing):
-        // the other tab goes, and the record with the Cancel. Closing the kept tab later takes Reading away, and ⇧⌘T then
-        // brings back that tab alone, not Reading.
-        guard let kept = store.item(made.group)?.children.first else { return expect(false, "set up: Reading's first tab") }
-        store.keepClosedGroup(made.group)
-        for id in store.tabs(under: made.group).map(\.id) where id != kept { store.archiveTab(id, reason: .manual) }
-        store.closeCanceled(kept)
-        clock.advance(by: 1)
-        store.archiveTab(kept, reason: .manual)
-        expect(store.item(made.group) == nil, "set up: closing the kept tab later takes Reading away")
-        expect(store.reopenLastClosed() == .archived(kept) && store.item(made.group) == nil && store.item(kept)?.parentID == tidyToday,
-               "⇧⌘T after a canceled ✕: the kept tab back alone in Today, not Reading")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
@@ -2547,7 +2477,7 @@ enum StoreTests {
         func list() -> [UUID] { store.children(of: today).map(\.id) }
         // AppDelegate.undoClosedTab, as in reopenAndUndoBringBackAClosedGroup.
         func commandZ() {
-            if store.undoTidy() || store.undoRemoveFavorite() { return }
+            if store.undoRemoveFavorite() { return }
             store.reopenLastClosed(undo: true)
         }
         func tab(_ name: String, at index: Int) -> UUID {
@@ -3009,7 +2939,6 @@ enum StoreTests {
         syncKeepsAClosedTabClosed()
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
-        syncCarriesOutPinsFromThePhone()
     }
 
     /// Tests that run in processes of their own, at the same time as the rest (scripts/test-store.sh): each takes
@@ -3903,92 +3832,6 @@ enum StoreTests {
         let name = UUID().uuidString + ".png"
         let card = Easel.Item(kind: .image(file: name), frame: .init(x: 120, y: 160, width: 200, height: 100))
         return (Easel(title: title, items: [card]), [name: Data("the picture \(name)".utf8)])
-    }
-
-    // promise: #829
-    /// Arc Search's "Pin to Space:": a phone's `phone-pins-<device>.json` beside the bundle. The Mac that looks first pins
-    /// the page at the end of the Space's pinned tabs (or in its folder), archives the tab the phone unpinned, and lists
-    /// both in its manifest; the other Mac gets the tab with the bundle and carries out nothing twice; a pin unpinned on
-    /// the Mac never comes back while the phone's file still holds it.
-    @MainActor
-    private static func syncCarriesOutPinsFromThePhone() {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let clockA = ManualScheduler(), clockB = ManualScheduler(now: clockA.now)
-        let a = SidebarStore(clock: clockA), b = SidebarStore(clock: clockB)
-        let space = a.orderedSpaces[0]
-        let old = a.createTab(url: "https://old.example/", in: space.id, pinned: true, select: false)
-        let reading = a.createFolder(named: "Reading", in: space.pinnedContainerID)
-        let syncA = SettingsSyncService(store: a, clock: clockA, device: "Studio", deviceID: "studio")
-        let syncB = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
-        expect(syncA.enable(folder: folder) == .synced, "the first Mac writes its bundle")
-        guard case .bundleFound = syncB.enable(folder: folder) else { return expect(false, "the second Mac finds it") }
-        syncB.useRemote()
-        expect(a.isPinned(old.id) && b.isPinned(old.id), "both Macs have the pinned tab")
-
-        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
-        let pin = PhonePins.Request.pin(url: "https://phone.example/later", title: "Later", spaceID: space.id, at: clockA.now)
-        let filed = PhonePins.Request.pin(url: "https://phone.example/filed", title: "Filed", spaceID: space.id, folderID: reading.id,
-                                          at: clockA.now.addingTimeInterval(1))
-        let unpin = PhonePins.Request.unpin(tabID: old.id, at: clockA.now.addingTimeInterval(2))
-        let phone = PhonePins(requests: [pin, filed, unpin])
-        try? encoder.encode(phone).write(to: bundle.appendingPathComponent(PhonePins.fileName(device: "PHONE-1")))
-        // A second phone's file iCloud hasn't brought down, and a name that isn't a phone's: neither is read.
-        try? Data("{}".utf8).write(to: bundle.appendingPathComponent(".phone-pins-PHONE-2.json.icloud"))
-        try? encoder.encode(PhonePins(requests: [.pin(url: "https://no.example/", title: "No", spaceID: space.id, at: clockA.now)]))
-            .write(to: bundle.appendingPathComponent("phone-pins-../x.json".replacingOccurrences(of: "/", with: "_")))
-
-        clockA.advance(by: 10)
-        syncA.poll()
-        let pinned = a.children(of: space.pinnedContainerID).map(\.id)
-        expect(pinned.last == pin.id && a.item(pin.id)?.tab?.url == "https://phone.example/later" && a.item(pin.id)?.tab?.savedTitle == "Later",
-               "the phone's pin is the last pinned tab, with the request's id (\(pinned))")
-        expect(a.children(of: reading.id).map(\.id) == [filed.id], "a pin to a folder lands in it")
-        expect(a.item(old.id) == nil && a.archive.first?.id == old.id && a.archive.first?.wasPinned == true,
-               "the tab the phone unpinned is archived")
-        expect(!a.allTabs().contains { $0.tab?.url == "https://no.example/" }, "only a phone's own file name is read")
-        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
-        let manifestURL = bundle.appendingPathComponent(SettingsSync.manifestName)
-        let listed = (try? Data(contentsOf: manifestURL)).flatMap { try? decoder.decode(SyncManifest.self, from: $0) }?.phonePinsHandled ?? [:]
-        expect(Set(listed.keys) == [pin.id, filed.id, unpin.id], "the manifest lists what was handled, for the phone to drop")
-        expect(a.integrityProblems().isEmpty, "the sidebar is sound")
-
-        clockB.advance(by: 20)
-        syncB.poll()
-        expect(b.children(of: space.pinnedContainerID).map(\.id) == pinned && b.children(of: reading.id).map(\.id) == [filed.id],
-               "the second Mac gets the pins with the bundle, once")
-        expect(b.item(old.id) == nil, "and the unpin")
-        let manifest = try? Data(contentsOf: manifestURL)
-        syncB.poll()
-        expect((try? Data(contentsOf: manifestURL)) == manifest, "nothing is carried out twice: a look writes nothing new")
-
-        // Unpinned on the Mac while the phone's file still holds the request: it stays unpinned on both.
-        clockA.advance(by: 30)
-        a.archiveTab(pin.id, reason: .manual)
-        syncA.poll()
-        clockB.advance(by: 40)
-        syncB.poll()
-        syncA.poll()
-        expect(a.item(pin.id) == nil && b.item(pin.id) == nil, "a request handled once never pins again")
-
-        // A Mac relaunched remembers what it handled, and so does one that turned sync off and on again. (The two Macs
-        // share one sync.json here: the second stops first, and the first's waiting save is written before the relaunch.)
-        syncB.disable()
-        syncA.flushSaves()
-        let again = SettingsSyncService(store: a, clock: clockA, device: "Studio", deviceID: "studio")
-        again.start()
-        clockA.advance(by: 50)
-        again.poll()
-        expect(a.item(pin.id) == nil, "and so after a relaunch")
-        again.disable()
-        expect(again.enable(folder: folder) == .synced || again.pendingChoice != nil, "sync on again")
-        again.useLocal()
-        again.poll()
-        expect(a.item(pin.id) == nil, "and after Stop Syncing and syncing again")
-        again.disable()
-        syncA.disable()
     }
 
     @MainActor

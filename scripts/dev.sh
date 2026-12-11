@@ -6,7 +6,7 @@
 #   scripts/dev.sh --bundle  build build/CraDev.app and stop, without launching it
 #   CRA_DATA_DIR=<dir> scripts/dev.sh    use another profile (default build/dev-data)
 #   CRA_ENGINE=cef scripts/dev.sh        on CEF (vendor/cef), as scripts/build.sh builds it
-#   CRA_DEV_BIN=<dir>        take Cra and libCraDockTile.dylib (and CraHelper on CEF)
+#   CRA_DEV_BIN=<dir>        take Cra (and CraHelper on CEF)
 #                            from <dir> instead of compiling, and the engine from CRA_ENGINE_FRAMEWORKS
 #                            without fetching it (scripts/test-dev-app.sh)
 # CraDev is its own app (executable name, bundle id, profile), so it runs next to the
@@ -148,13 +148,6 @@ build() {
     fi
   done
   cp "$bin/Cra" "$APP/Contents/MacOS/$NAME" || return 1
-  # The Dock tile plug-in Info.plist names (NSDockTilePlugIn), as scripts/build.sh puts it together.
-  local dock="$APP/Contents/PlugIns/CraDockTile.docktileplugin"
-  mkdir -p "$dock/Contents/MacOS"
-  cp "$bin/libCraDockTile.dylib" "$dock/Contents/MacOS/CraDockTile" || return 1
-  sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" resources/DockTile-Info.plist > "$dock/Contents/Info.plist"
-  codesign --force --sign - "$dock" || return 1
-  [ -f resources/Cra.sdef ] && cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
   for d in web brand blocklist app-icons licenses fonts; do
     if [ -d "resources/$d" ]; then
       if [ "$d" = app-icons ]; then

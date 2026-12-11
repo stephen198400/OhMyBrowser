@@ -123,39 +123,6 @@ built release app with a test profile. Note anything that fails in the release's
   inside the row, near-white on dark. Put it next to Arc's on the same spaces; Arc's ink was measured
   only on a dark space (#EFEFEC over #383830), so check the light one.
 
-- **#393, Ask on Page:** with Apple Intelligence on and Settings ▸ Advanced ▸ Search ▸ Ask on Page on, press ⌘F on a
-  long article: the card reads "Find or ask…"; typing a word finds it (count, ↑ ↓, highlights in the
-  page). Type a question: Return asks once the count says 0 (Ask asks at once). The question in the space's
-  colour, "This page was long, so I read the first N%.", an answer with its key words in bold and a quote on
-  a rule. Find on Page selects and scrolls to the whole quote in the page, also one across a Wikipedia "[3]";
-  a quote the page doesn't have says "Quote not found" when the answer is done. Ask a follow-up; past 450 pt the conversation scrolls
-  with fades. Esc or ✕ closes it and the next ⌘F starts over. Compare with Arc's card on the same page
-  (Arc's own numbers are in arc-reverse-engineering.md; its placement, corner and colours weren't read).
-
-- **#1097, Ask on Page in a Peek:** the same settings, ⇧-click a link to a long article so it opens in a
-  Peek, and ⌘F there: the same card over the Peek's page, top trailing, in the space's colour. Ask a
-  question, then Find on Page: the quote is selected and scrolled to in the Peek, not in the tab behind it.
-  Esc closes the card and leaves the Peek open. `ask-on-page-peek` covers the rest with the test model.
-
-- **#417, Ask on Page follow-ups:** on a long article ask something the page can't answer ("why did el
-  salvador succeed?"), then "Summarize the key points of this article in bullet points": the second answer
-  is a summary, not the first answer again, and no answer starts with "BEGIN DIALOGUE", "Human:" or a made-up
-  question. Then a factual follow-up gets its own quote. The model is on-device and varies, so ask a few times.
-  On a release-notes page (crabrowser.app's 0.1.43 notes), ask "summarize the top features", then "list out
-  all the features released today": each answer is a list of at most eight short points, one per line, with
-  no quotes and no Find on Page, naming more than the first feature and no point twice. "Summarize it with
-  quotes" still quotes the page.
-
-- **Ask on Page, long answers and unanswerable questions:** ask a long article something it doesn't say
-  ("why did el salvador succeed?"): the answer never quotes a solar-power page or J.W. Peters. Known on
-  the on-device model (16 Nov 2026): it often adds page quotes that don't answer such a question, and it
-  refuses some topics (slavery, disasters, religion) with "Sorry, I encountered an error". Ask for "the
-  key points of this entire article in detailed bullet points": the window and the page keep scrolling smoothly
-  while it writes, and the answer never vanishes and starts over.
-
-
-
-
 - **#196:** hover a Today tab and move onto its ✕ several times. The ✕ never vanishes before
   the click.
 - **#7:** click a tab while moving the pointer a few points on a trackpad. It opens.
@@ -247,7 +214,7 @@ built release app with a test profile. Note anything that fails in the release's
   in the engine (`cra-pip-session-gone.patch`: a session the browser drops ends Picture in Picture in the page).
 - **#373:** with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" on (it is off by default), hold ⌥ and ⌘ and
   click a link on a page with the pointer: the link opens in a Little Window and the page stays where it is, from
-  a normal tab, a pinned tab, a target=_blank link and a WebKit tab (a DRM site, whose page gets no posted click). With the switch off, ⌥⌘-click opens Split View (#298);
+  a normal tab, a pinned tab, and a target=_blank link. With the switch off, ⌥⌘-click opens Split View (#298);
   with ⇧ or ⌃ down as well, it is another click. (`option-command-click-little-window` posts the click through
   the app's event queue; a click from the hardware, with the keys held on the keyboard, is this line.)
 - **#435:** with Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" on, open a Little Window
@@ -277,13 +244,6 @@ built release app with a test profile. Note anything that fails in the release's
   address and "Open in": each works on the first click. Capture and scroll: the page moves and
   the grey picture and the lens follow. With another app full screen, ⌥⌘N opens a Little
   Window over it, and doesn't when Settings ▸ Links ▸ "Open Little Window when I press ⌥⌘N in any app" is off.
-- **#585:** signed in to Netflix (it plays in WebKit, docs/protected-media.md), play a film and choose
-  View ▸ Picture in Picture: the film opens in the system's Picture in Picture window, and choosing it
-  again puts it back. Switch tabs while it plays: it opens by itself, and comes home when you go back; press the
-  window's ↖ instead and Cra switches to Netflix's tab, where the film plays on (the button is PIPAgent's, which a
-  scenario can't press); ✕ pauses it without switching. Netflix's
-  player makes its video with `disablePictureInPicture`; the `webkit-pip-opted-out` scenario covers such
-  a video on a fixture, this checks the real player and its FairPlay video.
 - **#357:** play an embedded YouTube video aloud on a blog (the player in an iframe), switch tabs:
   it goes into Picture in Picture. A background test copy can't hand the iframe its key press,
   before or after #357; the pip-leave-tab scenario covers a player in the page itself.
@@ -315,36 +275,6 @@ built release app with a test profile. Note anything that fails in the release's
   window leaves its Space first. ⌥⌘N from another app opens a Little Window at once, with the
   Dock icon. Closing it takes the icon away again. New Window in the item's menu brings the
   windows back, and Quit Cra there quits.
-- **#1399, the Dock tile after Cra quits:** with Midnight picked (Settings ▸ Icon), ⌘Q: Cra's tile in the Dock keeps
-  Midnight, with its white border, and is never an empty black tile; so too right after the next launch. With Mono on
-  Auto picked, ⌘Q: the tile keeps Mono (on sand in Light, on midnight in Dark, also after switching the appearance
-  while Cra is quit), not Segments; check on macOS 14 or 15 too. The Dock's plug-in host can't be reached by a scenario.
-- **#319:** with a custom app icon and Keep Cra in the menu bar on, ⌘Q, then New Window from the
-  item's menu: ⌘-Tab and the Dock show the custom icon, not Segments
-  (app-icon-dock-return.scenario only sees that Cra set it again). Then download a file: during
-  and after the download, ⌘-Tab and the Dock still show the custom icon, with Chromium's progress
-  badge on it while it runs (app-icon-download.scenario reads what Cra draws, not what the Dock shows).
-- **#298:** in a tab on a DRM service (it opens in WebKit, docs/protected-media.md), Option-click a
-  link: it opens as a split pane beside the page, as it does in any other tab (that scenario's
-  posted click never reaches a WebKit page behind other windows).
-- **Fandango at Home** (docs/protected-media.md; a mixed site whose player is a frame, which
-  widevine-in-a-frame.scenario and protected-video-prompt.scenario show on fixtures, not the site):
-  signed in to athome.fandango.com in Chromium, play a film you own. The toast offers Safari's
-  engine with Once and Always. Once: the play page opens in WebKit signed in and the film plays,
-  with no reloading. Back on the film's details page the tab is Chromium's again.
-- **Protected videos on YouTube** (docs/protected-media.md; it takes an account that owns a
-  film, which protected-video-prompt.scenario's fixture can't stand in for): signed in to YouTube
-  in Chromium, open a bought film. The toast offers Safari's engine with Once and Always. Once: the
-  page opens in WebKit signed in with only `youtube.com`'s cookies copied (cra.log: "copies N cookies
-  of youtube.com"; Google's stay in Chromium), the film goes on from where it was, and its quality menu offers
-  more than 480p. An ordinary video opened in that tab is Chromium's again, extensions and all.
-  The Chromium session is still signed in afterwards.
-- **Widevine that fails** (docs/protected-media.md; it takes an account, which widevine-fails.scenario's Clear Key
-  fixture can't stand in for): signed in in Chromium to a DRM service that isn't listed (Viaplay, Zattoo or RTL+),
-  play a film. Within seconds the tab opens again in WebKit, signed in (cra.log: "Widevine failed on <site>: moves the
-  site to Safari's engine", then "copies N cookies"), "<site> plays with Safari's engine" shows, and the film plays.
-  The Site Control Center's switch off takes it back to Chromium, and playing there again leaves it there. Shaka
-  Player's Widevine demo (shaka-player-demo.appspot.com), which plays in Chromium, doesn't move.
 - **#172:** with a space on its own profile, a Little Window from that space and a Peek from its
   tab see that profile's cookies. The chip names the profile; switching it reloads the page in
   the other profile.
@@ -451,7 +381,6 @@ built release app with a test profile. Note anything that fails in the release's
   crashes.
 - **#5:** with Cra running, `ps -axo args | grep 'Cra Helper'`: the renderer, GPU, network,
   storage and audio helpers carry `--seatbelt-client`; only video capture runs without it.
-- **#66:** signed in, a Disney+ title and a Prime Video title both play, in Safari's engine.
 - **#705:** signed in to discord.com and web.whatsapp.com in sidebar tabs, close each with ⌘W, open it again
   (and once with ⇧⌘T): still signed in. Discord takes its token out of storage while it thinks DevTools are open,
   which Cra's sidebar makes it think, and puts it back as the tab closes (`site-saves-on-close` pins the mechanism).
@@ -514,16 +443,9 @@ built release app with a test profile. Note anything that fails in the release's
   the newest row when you hover the Library button, with its picture, and drags onto a page's upload
   field. Unticking Screenshots in the Media button's "Show media" menu takes it out.
   (`downloads-tray-screenshots` covers a screenshot in ~/Pictures; macOS's question needs a person.)
-- **PR #254:** with the release app as the default browser, open a page in Safari on an iPhone
-  signed in to the same Apple Account and click the Handoff icon in the Dock. The page opens in
-  Cra, in the space Air Traffic Control picks, and not in Safari.
 - **#753, dialog corners on macOS 15:** on a Mac with macOS 15, press ⌘Q (with Ask before quitting on) and open
   New Profile. No white shows in the dialog's corners: the dark card rounds with the sheet. On macOS 26 they
   keep Arc's rounder corners. `DialogCornerTests` pins the radius; only macOS 15's own sheet shows the fit.
-- **#745, Handoff to the iPhone:** with the release app in front on a web page, swipe up to the app
-  switcher on an iPhone signed in to the same Apple Account. A Handoff suggestion at the bottom opens
-  that page in the iPhone's default browser. Another tab's page replaces it; an incognito window or a
-  chrome:// page offers none. `handoff-offers-page` pins what Cra offers; only a phone shows it arrives.
 - **#261, #195:** with Stage Manager on, use Cra full screen with 20 or more visited tabs for ten
   minutes. No grey pane flashes and Stage Manager shows no window coming and going. After a
   minute pass, the GPU helper's footprint (`footprint -p <pid>`) still drops as the hidden tabs
@@ -536,30 +458,6 @@ built release app with a test profile. Note anything that fails in the release's
   allstate.com show their pages. They stayed white while a blocked request was cancelled instead of
   failed: Adobe Target hides the page until its request ends. (The scenario checks the failure and
   that the blocked host is never asked; this needs the real sites.)
-
-### Notify Me
-
-- **Max ▸ Notify Me (Cra's own):** on a release build with Apple Intelligence on, watch a real page (a product page, a
-  status page) for a sentence, and press Check Now in Settings ▸ Max ▸ Watched Pages once the page says it. The macOS notification shows as a banner with the page's name and the page's own line (or the amounts compared), with Cra behind another
-  app, and clicking it brings Cra forward and shows the page (the tab already open, else a new one in the watch's profile).
-  The `page-watch` scenario checks the unread dot and what was delivered with a fake model; it can't see a banner or a click.
-- **First watch:** the first Notify Me made on a Mac that never answered asks for permission to send notifications, once;
-  allowing it posts banners, and refusing (or System Settings ▸ Notifications turning Cra off) leaves the popover and
-  Settings saying matches show in Cra only, while the dot and the toast still work. A test copy never shows the prompt.
-- **Signed-in page:** a page behind a real sign-in (a site you are signed in to in that space's profile) is read as you, and a
-  watch on it records a failed check, not a changed page, after you sign out of the site (it redirects to its sign-in page).
-- **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
-  amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
-  lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
-- **A shop's discount:** watch a real product page on sale (amazon.de shows the discount as a badge, "-40 %") for "the
-  discount is more than" an amount under its badge: the notification comes at once and reads the badge as the page writes
-  it. `PageWatchConditionTests` and the harness check the comparison and --real the model's reading on amazon.de's lines
-  of 5 Dec 2026; only a real shop shows how it writes a discount today.
-- **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
-  (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
-- **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
-  change, and a page that only changed a date or a rotating teaser does not (scripts/test-page-watch.sh --real measures
-  recorded diffs; this is a real page).
 
 ### Sync
 

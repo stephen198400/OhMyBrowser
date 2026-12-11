@@ -146,10 +146,6 @@ struct AdvancedPane: View {
 
             SettingsHeader("Your data").padding(.top, 20)
             SettingsFeatureCard {
-                SettingsPlainRow("Import bookmarks",
-                                   detail: "Bring the bookmarks of Chrome, Brave, Edge, Opera, Vivaldi, Chromium or Helium, or a bookmarks file Safari exported, onto the bookmarks bar.",
-                                   trailing: { Button("Import…") { actions.importData() } })
-                SettingsCardDivider()
                 SettingsPlainRow("Export spaces and pinned tabs",
                                    detail: "Save every space’s favorites, pinned tabs and folders as a bookmarks file that Chrome, Safari, Firefox and other browsers can import.",
                                    trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })

@@ -10,8 +10,8 @@ xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
   -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
   Sources/Cra/UI/PictureInPicture/PictureInPictureChrome.swift Sources/Cra/UI/PictureInPicture/PictureInPictureControls.swift \
-  Sources/Cra/UI/PictureInPicture/ChromiumPictureInPictureSeal.swift Sources/Cra/Services/TestGesture.swift \
-  Tests/PictureInPictureSupport/AppServices.swift Tests/PictureInPictureOverlayTests.swift \
+  Sources/Cra/UI/PictureInPicture/ChromiumPictureInPictureSeal.swift \
+  Tests/PictureInPictureSupport/AppServices.swift Tests/PictureInPictureSupport/TestGesture.swift Tests/PictureInPictureOverlayTests.swift \
   -o "$TEST_DIR/pip-overlay-tests"
 CRA_DATA_DIR="$TEST_DIR" "$TEST_DIR/pip-overlay-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/pip-overlay-tests" "$CRA_TEST_KEEP/"

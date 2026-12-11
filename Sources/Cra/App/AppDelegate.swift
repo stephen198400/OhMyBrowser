@@ -2401,8 +2401,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "settings": showSettingsWindow()
         // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
         // normal one (a Little Window or an incognito window has no Library or Settings to share from).
-        case "importData": break
-        case "connectAgent": showSettingsWindow(on: .advanced)
         case "setDefaultBrowser": Task { await SystemIntegration.shared.makeDefaultBrowser() }
         case "checkForUpdates": SoftwareUpdater.shared.checkForUpdates(nil)
         case "languageSettings":
@@ -2505,7 +2503,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showSettingsWindow() {
         if settingsController == nil {
             let actions = SettingsActions(
-                importData: {},
                 openURL: { [weak self] url in
                     guard let self else { return }
                     self.useNormalWindow()

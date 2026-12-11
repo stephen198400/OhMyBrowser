@@ -16,7 +16,7 @@ PB=/usr/libexec/PlistBuddy
 
 mkdir -p "$T/scripts" "$T/resources" "$T/bin"
 cp scripts/dev.sh "$T/scripts/dev.sh"
-for f in Info.plist Helper-Info.plist DockTile-Info.plist Cra.entitlements CraHelper.entitlements; do
+for f in Info.plist Helper-Info.plist Cra.entitlements CraHelper.entitlements; do
   cp "resources/$f" "$T/resources/$f"
 done
 echo 'int main(void) { return 0; }' > "$T/main.c"
@@ -41,7 +41,7 @@ versioned() {  # versioned <framework dir> <version> <name>
   ln -s Versions/Current/Resources "$fw/Resources"
 }
 
-marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; marked "$T/bin/CraHelper" built-cra-helper; dylib "$T/bin/libCraDockTile.dylib"
+marked "$T/bin/Cra" built-cra-main; marked "$T/bin/CraHelper" built-cra-helper
 
 SP="$T/vendor/sparkle/Sparkle.framework"
 versioned "$SP" B Sparkle
@@ -75,8 +75,6 @@ out="$(dev)" || fail "the engine build failed: $out"
 $PB -c 'Print :CFBundleURLTypes' "$APP/Contents/Info.plist" >/dev/null 2>&1 && fail "CraDev claims cra:// or http links"
 $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" >/dev/null 2>&1 && fail "CraDev has an update feed"
 carries "$APP/Contents/MacOS/CraDev" built-cra-main || fail "MacOS/CraDev isn't the built Cra"
-[ -f "$APP/Contents/MacOS/CraPluginHost" ] || fail "no CraPluginHost"
-[ -f "$APP/Contents/PlugIns/CraDockTile.docktileplugin/Contents/MacOS/CraDockTile" ] || fail "no Dock tile plug-in"
 [ -f "$APP/Contents/Frameworks/Cra Framework.framework/Cra Framework" ] || fail "no engine framework"
 ls "$APP/Contents/Frameworks" | grep -q 'Helper' && fail "the engine build made helper apps of its own: $(ls "$APP/Contents/Frameworks")"
 AH="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers/Cra Helper (Renderer).app"
@@ -88,13 +86,6 @@ cmp -s "$ENG/.cra-source" "$APP/Contents/Resources/engine-source" || fail "the b
 # Again with nothing changed: the bundle stays; with another engine it is made again.
 out="$(dev)" || fail "the second build failed: $out"
 grep -q '^Creating ' <<<"$out" && fail "an unchanged engine was copied again"
-# A Dock tile Info.plist edit reaches the bundle though the plug-in's binary didn't change, and it stays signed.
-DOCK="$APP/Contents/PlugIns/CraDockTile.docktileplugin"
-$PB -c "Add :CraTestEdit string dock-edit" "$T/resources/DockTile-Info.plist"
-out="$(dev)" || fail "the build after a Dock tile plist edit failed: $out"
-[ "$($PB -c 'Print :CraTestEdit' "$DOCK/Contents/Info.plist" 2>/dev/null)" = dock-edit ] ||
-  fail "an edit to DockTile-Info.plist didn't reach the bundle"
-codesign --verify --strict "$DOCK" 2>&1 || fail "the Dock tile plug-in's signature doesn't verify after its plist changed"
 echo "https://example.invalid/engine-2" > "$ENG/.cra-source"
 out="$(dev)" || fail "the build on a new engine failed: $out"
 grep -q '^Creating ' <<<"$out" || fail "a new engine wasn't copied"
@@ -112,4 +103,4 @@ for s in "" " (Alerts)" " (GPU)" " (Plugin)" " (Renderer)"; do
   carries "$APP/Contents/Frameworks/CraDev Helper$s.app/Contents/MacOS/CraDev Helper$s" built-cra-helper ||
     fail "no CraDev Helper$s on CEF"
 done
-echo "Dev app: CraDev on the engine with its own helpers (none of Cra's), kept when unchanged, its Dock tile plist refreshed, remade for a new engine; CEF still gets its five"
+echo "Dev app: CraDev on the engine with its own helpers (none of Cra's), kept when unchanged, remade for a new engine; CEF still gets its five"

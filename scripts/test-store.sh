@@ -1,12 +1,12 @@
 #!/bin/bash
-# The production store, AppComposition and the bookmark import on a manual clock; no CEF or AppKit windows.
+# The production store and AppComposition on a manual clock; no CEF or AppKit windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-store-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "${CRACORE[@]}" Sources/Cra/Perf/Perf.swift \
+  "${CRACORE[@]}" \
   Sources/Cra/Services/ExtensionImporter.swift Sources/Cra/Services/ChromiumBrowsers.swift \
   Sources/Cra/Services/SidebarStore.swift Sources/Cra/Services/SidebarIntegrity.swift Sources/Cra/Services/Persistence.swift \
   Sources/Cra/Services/SettingsSyncService.swift Sources/Cra/Services/EaselFolder.swift Sources/Cra/Services/BundleDirectory.swift \

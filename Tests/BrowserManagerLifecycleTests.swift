@@ -132,6 +132,9 @@ enum BrowserManagerLifecycleTests {
         let id = store.createTab(url: "https://example.test/asked").id
         manager.show(id, focus: false)
         let page = manager.runtime(for: id)!.browser
+        // A shown page is captured once its load ends, not on show (508261cf): pending work to cancel.
+        page.setLoading(true)
+        page.setLoading(false)
         let snapshot = manager.runtime(for: id)!.snapshotWork!
         store.updateTab(id, title: "Loading failed", errorPage: true)
         var closed: [UUID] = []
@@ -287,6 +290,9 @@ enum BrowserManagerLifecycleTests {
         let id = store.createTab(url: "https://example.test/pinned").id
         manager.show(id, focus: false)
         let old = manager.runtime(for: id)!
+        // Captured once its load ends, not on show (508261cf).
+        old.browser.setLoading(true)
+        old.browser.setLoading(false)
         let snapshotWork = old.snapshotWork!
         old.browser.onClose = {
             expect(manager.runtime(for: id) == nil, "active ownership is retired before CEF close starts")
@@ -397,7 +403,6 @@ enum BrowserManagerLifecycleTests {
         pageHistoryUnchangedCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
-        await sleepCountsCase()
         shortTimerCase()
         recentlyAudibleCase()
         speakerHoldsQuietGapsCase()
@@ -423,8 +428,6 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingIslandReadsMediaCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
-        await webKitPictureInPictureCase()
-        webKitPictureInPictureBackToTabCase()
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
@@ -448,10 +451,6 @@ enum BrowserManagerLifecycleTests {
         extensionPageRetryCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
-        await pageEngineCase()
-        await protectedVideoCase()
-        closedVideoStateCase()
-        await widevineFailureCase()
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
@@ -461,8 +460,6 @@ enum BrowserManagerLifecycleTests {
         pageHistoryCase()
         await permissionWaitsForItsTabCase()
         permissionPopoverStepsAsideCase()
-        await askOnPageQuoteCase()
-        await askOnPageSnapshotCase()
         findCorrelationCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
@@ -508,7 +505,6 @@ enum BrowserManagerLifecycleTests {
         let observer = Observer()
         manager.delegate = observer
         let tab = store.createTab(url: "https://example.test/find").id
-        let other = store.createTab(url: "https://example.test/other").id
         manager.show(tab, focus: false)
         let original = manager.visibleRuntime!.browser
         manager.find("absent", forward: true)
@@ -519,236 +515,22 @@ enum BrowserManagerLifecycleTests {
         }
         manager.prepareFind("matching")
         oldDelivery()
-        expect(manager.findState.count == nil && !manager.canAskFind(query: "matching", enabled: true, forward: true),
-               "an old final zero delivered after a synchronous edit cannot authorize Ask")
+        expect(manager.findState.count == nil,
+               "an old final zero delivered after a synchronous edit is not the new query's count")
         let current = manager.findState.request!
         manager.browser(original, didFindMatches: 3, activeMatch: 1, generation: current.id, quote: false, identifier: 2, finalUpdate: true)
         expect(observer.findStates.last?.count == 3 && manager.findState.activeMatch == 1,
                "the current browser's tagged native final updates accepted ordinary Find state")
         manager.find("matching", forward: false)
         expect(manager.findState.request?.id == current.id, "next/previous preserve the current native query session")
-        for change in 0..<7 {
-            manager.find("absent", forward: true)
-            let browser = manager.visibleRuntime!.browser
-            let request = manager.findState.request!
-            manager.browser(browser, didFindMatches: 0, activeMatch: 0, generation: request.id, quote: false, identifier: 3, finalUpdate: true)
-            expect(manager.canAskFind(query: "absent", enabled: true, forward: true), "current final zero is eligible before owner changes")
-            switch change {
-            case 0: browser.setLoading(true); browser.setLoading(false)
-            case 1: manager.show(other, focus: false); manager.show(tab, focus: false)
-            case 2: store.profilePaths[tab] = "/different-profile"
-            case 3: manager.unload(tab); manager.show(tab, focus: false)
-            case 4: manager.show([tab, other], focused: other, focus: false)
-            case 5: manager.stopFinding(true)
-            default: browser.navigate(to: "https://example.test/find")
-            }
-            manager.browser(browser, didFindMatches: 0, activeMatch: 0, generation: request.id, quote: false, identifier: 3, finalUpdate: true)
-            expect(!manager.canAskFind(query: "absent", enabled: true, forward: true),
-                   "late final zero cannot survive reload, focus, profile, runtime, split, close or same-URL change (\(change))")
-            store.profilePaths[tab] = nil
-            manager.show(tab, focus: false)
-        }
-        manager.find("absent", forward: true, purpose: .quote)
-        let quote = manager.findState.request!
-        manager.browser(manager.visibleRuntime!.browser, didFindMatches: 0, activeMatch: 0, generation: quote.id, quote: true, identifier: 4, finalUpdate: true)
-        expect(manager.findState.count == 0 && !manager.canAskFind(query: "absent", enabled: true, forward: true),
-               "quote navigation has results but cannot complete ordinary Find")
+        // The tab's page closed and opened again: the first page is retired.
+        manager.unload(tab)
+        manager.show(tab, focus: false)
+        expect(manager.visibleRuntime!.browser !== original, "the tab has a new page")
         manager.browser(original, requestsFindAction: .show)
         expect(observer.findActions.isEmpty, "retired browser's native command cannot open the current panel")
         manager.browser(manager.visibleRuntime!.browser, requestsFindAction: .next)
         expect(observer.findActions == [.next], "current native Chrome Find is routed to the app Find owner")
-        manager.closeAll()
-    }
-
-    @MainActor
-    private static func resolveAskDocument(_ manager: BrowserManager, mime: String = "text/html") async {
-        manager.refreshAskOnPageDocument()
-        guard manager.askOnPageDocumentRead != nil, let browser = manager.visibleRuntime?.browser else { return }
-        let reply = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": [
-            "url": browser.currentURL, "contentType": mime]]]), encoding: .utf8)!
-        browser.replies.removeLast().completion(reply, nil)
-        // The production native callback enqueues its complete mutation before this FIFO marker.
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-    }
-
-    // promise: #393
-    @MainActor
-    private static func askOnPageQuoteCase() async {
-        let store = SidebarStore(), observer = Observer()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        manager.delegate = observer
-        let tab = store.createTab(url: "https://example.test/article").id
-        manager.show(tab, focus: false)
-        await resolveAskDocument(manager)
-        let browser = manager.visibleRuntime!.browser
-        let text = "The café opens at 09:30."
-        let hit = #"{"result":{"value":{"found":true,"startNode":0,"startOffset":0,"endNode":0,"endOffset":24}}}"#
-        let yes = #"{"result":{"value":{"found":true}}}"#, no = #"{"result":{"value":{"found":false}}}"#
-        func turn() async { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
-        var results: [Bool?] = [], usable = true
-        func start() -> AskOnPage.FindRequest {
-            manager.clearAskOnPageQuote()
-            let request = manager.prepareFind(text, matchCase: true, purpose: .quote)!
-            manager.findAskOnPageQuote(text, in: manager.askOnPageContext()!, request: request,
-                                      isCurrent: { usable }) { results.append($0) }
-            return request
-        }
-        let request = start()
-        expect(browser.guardedEvaluations.removeFirst()(), "current lookup passes its final setup authorization")
-        browser.replies.removeLast().completion(hit, nil); await turn()
-        expect(results.isEmpty && manager.findState.request == request, "lookup alone cannot report found or replace quote generation")
-        manager.browser(browser, didFindMatches: 99, activeMatch: 1, generation: request.id, quote: true, identifier: 7, finalUpdate: true)
-        expect(results.isEmpty, "generic native Find counts never complete a quote DOM operation")
-        expect(browser.guardedEvaluations.removeFirst()(), "current effect passes its final setup authorization")
-        browser.replies.removeLast().completion(yes, nil); await turn()
-        expect(results.count == 1 && results[0] == true && manager.findState.request == request,
-               "only the completed current effect reports found using the same quote generation")
-        manager.find("ordinary input", forward: false)
-        let ordinary = manager.findState.request!
-        manager.find("ordinary input", forward: true)
-        expect(ordinary.purpose == .ordinary && manager.findState.request == ordinary,
-               "ordinary input restores its own generation and repeated next/previous keeps it")
-        results.removeAll()
-        _ = start(); _ = browser.guardedEvaluations.removeFirst()()
-        browser.replies.removeLast().completion(no, nil); await turn()
-        expect(results.count == 1 && results[0] == false && browser.guardedEvaluations.isEmpty,
-               "a completed exact not-found lookup has no effect phase or native highlight")
-        results.removeAll()
-        _ = start(); _ = browser.guardedEvaluations.removeFirst()()
-        browser.replies.removeLast().completion(hit, nil); await turn()
-        usable = false
-        expect(!browser.guardedEvaluations.removeFirst()(), "revoked service authority rejects a late effect setup before dispatch")
-        await turn()
-        expect(results.count == 1 && results[0] == nil, "unavailable/disabled authority retires status rather than inventing not-found")
-        usable = true; results.removeAll()
-        _ = start(); _ = browser.guardedEvaluations.removeFirst()()
-        browser.replies.removeLast().completion(hit, nil); await turn()
-        _ = browser.guardedEvaluations.removeFirst()()
-        let committedEffect = browser.replies.removeLast().completion
-        manager.find("current ordinary", forward: true)
-        let afterCommit = manager.findState
-        committedEffect(yes, nil); await turn()
-        expect(results.count == 1 && results[0] == nil && manager.findState == afterCommit,
-               "invalidation after IPC commit still rejects status/native Find and cannot steal ordinary ownership")
-        results.removeAll()
-        _ = start(); _ = browser.guardedEvaluations.removeFirst()()
-        let late = browser.replies.removeLast().completion
-        manager.find("restored question", forward: true)
-        let restored = manager.findState
-        late(hit, nil); await turn()
-        expect(results.count == 1 && results[0] == nil && manager.findState == restored && browser.guardedEvaluations.isEmpty,
-               "ordinary Find retires pending quote effects and late lookup cannot steal restored ownership")
-        results.removeAll()
-        _ = start(); _ = browser.guardedEvaluations.removeFirst()()
-        browser.replies.removeLast().completion(hit, nil); await turn()
-        browser.setLoading(true); browser.setLoading(false)
-        expect(!browser.guardedEvaluations.removeFirst()(), "same-URL new navigation invalidates effect setup")
-        await turn()
-        expect(results.count == 1 && results[0] == nil, "a retired document never publishes quote status")
-        manager.closeAll()
-    }
-
-    @MainActor
-    private static func askOnPageSnapshotCase() async {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let tab = store.createTab(url: "https://example.test/article").id
-        let other = store.createTab(url: "https://example.test/other").id
-        manager.show(tab, focus: false)
-        let text = "A complete synthetic article sentence that can be used as page context and quoted."
-        let reply = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": [
-            "url": "https://example.test/article", "title": "Article", "text": text,
-            "contentType": "text/html", "truncated": false]]]), encoding: .utf8)!
-        let browser = manager.visibleRuntime!.browser
-        expect(manager.askOnPageContext() == nil, "Ask remains disabled before actual current document type resolves")
-        await resolveAskDocument(manager)
-        let context = manager.askOnPageContext()!
-        var received: [AskOnPagePrompt.Page?] = []
-        manager.askOnPageSnapshot(context) { received.append($0) }
-        browser.replies.removeLast().completion(reply, nil)
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        expect(received.count == 1 && received[0]?.text == text, "Ask context is returned from the captured current browser")
-
-        for change in 0..<5 {
-            await resolveAskDocument(manager)
-            let current = manager.askOnPageContext()!
-            let active = manager.visibleRuntime!.browser
-            received.removeAll()
-            manager.askOnPageSnapshot(current) { received.append($0) }
-            let complete = active.replies.removeLast().completion
-            switch change {
-            case 0: active.setLoading(true); active.setLoading(false)
-            case 1: manager.show(other, focus: false); manager.show(tab, focus: false)
-            case 2: store.profilePaths[tab] = "/different-profile"
-            case 3: manager.unload(tab); manager.show(tab, focus: false)
-            default: manager.show([tab, other], focused: other, focus: false)
-            }
-            complete(reply, nil)
-            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-            expect(received.count == 1 && received[0] == nil,
-                   "Ask rejects an obsolete snapshot after reload, focus away/back, profile change, replacement or split focus (case \(change))")
-            store.profilePaths[tab] = nil
-            manager.show(tab, focus: false)
-        }
-        received.removeAll()
-        manager.askOnPageSnapshot(context) { received.append($0) }
-        expect(received.count == 1 && received[0] == nil, "an obsolete request is rejected before page evaluation")
-        let internalPage = store.createTab(url: "from://settings").id
-        manager.show(internalPage, focus: false)
-        expect(manager.askOnPageContext() == nil, "internal browser pages are ineligible before extraction")
-        for (url, mime, privatePage) in [
-            ("https://example.test/extensionless-pdf", "application/pdf", false),
-            ("https://example.test/extensionless-image", "image/svg+xml", false),
-            ("https://example.test/extensionless-movie", "video/mp4", false),
-            ("https://search.arc.net/article", "text/html", false),
-            ("file:///tmp/article.html", "text/html", false),
-            ("https://example.test/private", "text/html", true)] {
-            let id = store.createTab(url: url).id
-            if privatePage { store.incognitoItems.insert(id) }
-            manager.show(id, focus: false)
-            await resolveAskDocument(manager, mime: mime)
-            expect(manager.askOnPageContext() == nil && manager.findPageContext() != nil,
-                   "resolved PDF/image/movie, Arc Search, file and private eligibility never disables ordinary Find: \(url)")
-        }
-        let disguisedHTML = store.createTab(url: "https://example.test/page.pdf").id
-        manager.show(disguisedHTML, focus: false)
-        await resolveAskDocument(manager, mime: "text/html")
-        expect(manager.askOnPageContext() != nil,
-               "actual HTML MIME takes precedence over a misleading .pdf suffix")
-        expect(AskOnPageDocument.kind(url: URL(string: "https://example.test/document")!, mimeType: "application/pdf") == .pdf
-            && AskOnPageDocument.kind(url: URL(string: "https://example.test/document")!, mimeType: "image/svg+xml") == .image
-            && AskOnPageDocument.kind(url: URL(string: "https://example.test/document")!, mimeType: "video/mp4") == .movie,
-            "resolved UTType conformance rejects MIME subtypes without relying on filename suffixes")
-        manager.invalidateAskOnPageDocument()
-        manager.refreshAskOnPageDocument()
-        let oldTypeReply = manager.visibleRuntime!.browser.replies.removeLast().completion
-        manager.visibleRuntime!.browser.setLoading(true)
-        manager.visibleRuntime!.browser.setLoading(false)
-        manager.refreshAskOnPageDocument()
-        let newTypeReply = manager.visibleRuntime!.browser.replies.removeLast().completion
-        let oldType = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": [
-            "url": "https://example.test/page.pdf", "contentType": "text/html"]]]), encoding: .utf8)!
-        oldTypeReply(oldType, nil)
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        expect(manager.askOnPageContext() == nil && manager.askOnPageDocumentRead != nil,
-               "a late same-URL old type probe cannot enable Ask or consume the current type request")
-        let newType = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": [
-            "url": "https://example.test/page.pdf", "contentType": "application/pdf"]]]), encoding: .utf8)!
-        newTypeReply(newType, nil)
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        expect(manager.askOnPageContext() == nil && manager.askOnPageDocumentRead == nil,
-               "current extensionless/resolved PDF evidence stays ineligible after a stale HTML probe")
-        for malformed in ["{}", "not JSON", String(repeating: "x", count: 20_001),
-            #"{"result":{"value":{"url":"https://example.test/other","contentType":"text/html"}}}"#,
-            #"{"result":{"value":{"url":"https://example.test/page.pdf","contentType":""}}}"#,
-            #"{"result":{"value":{}},"exceptionDetails":{}}"#] {
-            manager.invalidateAskOnPageDocument()
-            manager.refreshAskOnPageDocument()
-            manager.visibleRuntime!.browser.replies.removeLast().completion(malformed, nil)
-            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-            expect(manager.askOnPageContext() == nil && manager.askOnPageDocument == nil,
-                   "malformed, oversized, exception and wrong-document type metadata cannot enable Ask")
-        }
         manager.closeAll()
     }
 
@@ -820,8 +602,9 @@ enum BrowserManagerLifecycleTests {
         let blue = NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-blue.png")!
         manager.browser(browser, didLoadFavicon: blue, forURL: iconURL)
         let key = store.item(id)!.tab!.faviconKey!
+        // Observed key by key, as a row reads its own icon (FaviconCache.image(forKey:)).
         let changes = NSMutableArray()
-        withObservationTracking { _ = cache.images } onChange: { changes.add(1) }
+        withObservationTracking { _ = cache.image(forKey: key) } onChange: { changes.add(1) }
         manager.browser(browser, didLoadFavicon: NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-blue.png")!, forURL: iconURL)
         expect(changes.count == 0 && cache.image(forKey: key) === blue, "the same icon reported again stores nothing")
         manager.browser(browser, didLoadFavicon: NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-orange.png")!, forURL: iconURL)
@@ -1375,268 +1158,6 @@ enum BrowserManagerLifecycleTests {
         SparePages.shared.dropAll()
     }
 
-    /// DRM services open in WebKit (ProtectedMediaSites); a popup keeps its opener's engine; a
-    /// navigation the other engine has to show reopens the tab's page there, in its place on screen.
-    @MainActor
-    private static func pageEngineCase() async {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let observer = Observer()
-        manager.delegate = observer
-        let player = store.createTab(url: "https://open.spotify.com/").id
-        let site = store.createTab(url: "https://example.test/a").id
-        let other = store.createTab(url: "https://example.test/b").id
-        manager.show([site, other], focused: other, focus: false)
-        expect(manager.ensureRuntime(for: player)?.browser is WebKitBrowser, "a DRM service's tab opens in WebKit")
-        let chromium = manager.runtime(for: site)!.browser
-        expect(!(chromium is WebKitBrowser), "any other site opens in Chromium")
-
-        // window.open keeps its opener's engine: WebKit can only fill a web view it made.
-        let fromWebKit = manager.browser(manager.runtime(for: player)!.browser, popupHostForURL: "https://example.test/signin", inBackground: true)
-        expect(fromWebKit is WebKitBrowser, "a WebKit page's popup host is a WebKit page, whatever its address")
-        let fromChromium = manager.browser(chromium, popupHostForURL: "https://open.spotify.com/", inBackground: true)
-        expect(fromChromium.map { !($0 is WebKitBrowser) } == true, "a Chromium page's popup host is Chromium's, whatever its address")
-
-        // A POST, or a site Chromium shows: the navigation goes on in Chromium.
-        expect(!manager.browser(chromium, handsOffNavigationToURL: "https://www.netflix.com/login", method: "POST"),
-               "a POST to a service stays: its body can't move")
-        expect(!manager.browser(chromium, handsOffNavigationToURL: "https://example.test/c", method: "GET"), "a Chromium site stays in Chromium")
-        await drainMainQueue()
-        expect(manager.runtime(for: site)?.browser === chromium, "nothing moved")
-
-        // A link in the left pane to Netflix: the pane's page reopens in WebKit, same split, same focus.
-        expect(manager.browser(chromium, handsOffNavigationToURL: "https://www.netflix.com/browse", method: "GET"),
-               "Chromium's navigation to a service stops before its request goes out")
-        expect(manager.runtime(for: site)?.browser === chromium, "the page moves a turn later, not inside Chromium's callback")
-        await drainMainQueue()
-        let moved = manager.runtime(for: site)?.browser
-        expect(moved is WebKitBrowser && moved?.currentURL == "https://www.netflix.com/browse", "the pane's page opens in WebKit at the address")
-        expect(chromium.closeRequested && store.item(site)?.tab?.url == "https://www.netflix.com/browse", "the Chromium page closes; the tab has the new address")
-        expect(manager.visibleTabIDs == [site, other] && manager.visibleTabID == other, "the split keeps its panes, order and focus")
-        chromium.finishClose()
-
-        // Cra's own navigation in a WebKit page (the URL bar) to another site goes back to Chromium.
-        expect(manager.browser(moved!, handsOffNavigationToURL: "https://example.test/typed", method: "GET"),
-               "a typed address WebKit doesn't show moves to Chromium")
-        expect(!manager.browser(moved!, handsOffNavigationToURL: "https://www.netflix.com/title/1", method: "GET"),
-               "a typed address of a service stays in WebKit")
-        await drainMainQueue()
-        expect(!(manager.runtime(for: site)?.browser is WebKitBrowser) && manager.visibleTabIDs == [site, other], "back in Chromium, in its pane")
-
-        // A tab out of sight gets its page in the other engine at once, so its title and favicon fill in.
-        let hidden = manager.ensureRuntime(for: store.createTab(url: "https://t.example.test/x").id)!
-        expect(manager.browser(hidden.browser, handsOffNavigationToURL: "https://www.disneyplus.com/", method: "GET"), "a background redirect moves too")
-        await drainMainQueue()
-        expect(manager.runtime(for: hidden.tabID)?.browser is WebKitBrowser && !manager.visibleTabIDs.contains(hidden.tabID),
-               "a hidden tab is reopened in WebKit and stays hidden")
-
-        // WebKit's own fullscreen window covers Cra's: the video is on screen, so no Picture in Picture.
-        store.settings.autoPictureInPicture = true
-        let player2 = store.createTab(url: "https://www.netflix.com/watch/1").id
-        manager.show(player2, focus: false)
-        let fullscreen = manager.runtime(for: player2)!.browser as! WebKitBrowser
-        fullscreen.isAudible = true
-        fullscreen.isContentFullscreen = true
-        manager.windowVisibilityChanged(covered: true)
-        expect(!fullscreen.replies.contains { $0.method == "Runtime.evaluate" }, "a WebKit page in its own fullscreen isn't sent to Picture in Picture")
-        manager.windowVisibilityChanged(covered: false)
-        fullscreen.isContentFullscreen = false
-        manager.windowVisibilityChanged(covered: true)
-        expect(fullscreen.replies.contains { $0.method == "Runtime.evaluate" }, "out of fullscreen, a covered window's playing WebKit page is asked as before")
-        manager.windowVisibilityChanged(covered: false)
-        store.settings.autoPictureInPicture = false
-
-        // The Site Control Center's Safari's Engine switch: a site off the list moves to WebKit, in its
-        // place on screen, and back; the choice holds for the next page of that site.
-        let chosen = store.createTab(url: "https://stream.example.test/film").id
-        manager.show([chosen, other], focused: chosen, focus: false)
-        let before = manager.runtime(for: chosen)!.browser
-        manager.reopenInItsEngine(chosen)
-        expect(manager.runtime(for: chosen)?.browser === before, "without a choice the page stays where it is")
-        PageEngines.choose(.webKit, for: "https://stream.example.test/film")
-        manager.reopenInItsEngine(chosen)
-        await drainMainQueue()
-        expect(manager.runtime(for: chosen)?.browser is WebKitBrowser && manager.visibleTabIDs == [chosen, other] && manager.visibleTabID == chosen,
-               "chosen for Safari's engine, the page opens in WebKit in its pane")
-        expect(PageEngines.sites.engine(for: "https://stream.example.test/other") == .webKit, "the choice holds for the site")
-        PageEngines.choose(.chromium, for: "https://stream.example.test/film")
-        manager.reopenInItsEngine(chosen)
-        await drainMainQueue()
-        expect(!(manager.runtime(for: chosen)?.browser is WebKitBrowser), "chosen back, the page opens in Chromium")
-        expect(PageEngines.choices.added.isEmpty && PageEngines.choices.removed.isEmpty, "chosen back, nothing is left on the lists")
-
-        // A late request from a page that already moved changes nothing.
-        expect(!manager.browser(chromium, handsOffNavigationToURL: "https://www.netflix.com/", method: "GET"), "a retired page can't move its tab again")
-        manager.closeAll()
-    }
-
-    /// Widevine that fails on an ordinary site (WidevineSignal's failure watch): the site is chosen
-    /// for Safari's engine, the cookies its page sends go to the profile's WebKit store, and the
-    /// page opens in WebKit in its pane. A site taken back to Chromium (kept) isn't watched.
-    @MainActor
-    private static func widevineFailureCase() async {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let url = "https://drm.example.test/watch/1"
-        let tab = store.createTab(url: url).id
-        let other = store.createTab(url: "https://example.test/b").id
-        manager.show([tab, other], focused: other, focus: false)
-        func pending(_ browser: CraBrowser, _ method: String) -> Int { browser.replies.filter { $0.method == method }.count }
-        let page = manager.runtime(for: tab)!.browser
-        page.navigate(to: url)
-        expect(!(page is WebKitBrowser) && pending(page, "cra:Runtime.evaluate") == 1 && page.lastIsolatedParams.contains("drmFailNext"),
-               "an ordinary site's page opens in Chromium, watched for Widevine that fails")
-
-        // Nothing failed (the page went away, the watch answered empty): nothing moves.
-        page.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"string","value":""}}"#)
-        await drainMainQueue()
-        expect(manager.runtime(for: tab)?.browser === page && PageEngines.sites.engine(for: url) != .webKit, "an empty answer moves nothing")
-
-        // It failed: the site plays in WebKit from now on, signed in, in its pane.
-        page.navigate(to: url)
-        page.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"string","value":"\#(url)"}}"#)
-        await drainMainQueue()
-        expect(PageEngines.sites.engine(for: "https://drm.example.test/other") == .webKit, "the site is chosen for Safari's engine")
-        expect(pending(page, "Network.getAllCookies") == 1, "the page is asked for the cookies it sends")
-        page.reply(to: "Network.getAllCookies", with: #"{"cookies":[{"name":"session","value":"s","domain":".example.test","path":"/","expires":-1,"session":true},{"name":"other","value":"o","domain":".bank.example","path":"/","expires":-1,"session":true}]}"#)
-        await drainMainQueue()
-        let moved = manager.runtime(for: tab)?.browser
-        expect(moved is WebKitBrowser && moved?.currentURL == url, "the page opens in WebKit at its address")
-        expect(WebKitStores.added.last?.cookies.map(\.domain) == [".example.test"], "only the cookies the page sends go along")
-        expect(manager.visibleTabIDs == [tab, other] && manager.visibleTabID == other, "the split keeps its panes, order and focus")
-
-        // Taken back to Chromium, the site stays there and isn't watched again.
-        PageEngines.choose(.chromium, for: url)
-        manager.reopenInItsEngine(tab)
-        await drainMainQueue()
-        let back = manager.runtime(for: tab)!.browser
-        back.navigate(to: url)
-        expect(!(back is WebKitBrowser) && !back.lastIsolatedParams.contains("drmFailNext"), "a site taken back to Chromium isn't watched")
-        manager.closeAll()
-    }
-
-    /// A mixed site's page (YouTube) that asks for Widevine (ProtectedVideoPages): the window is told to
-    /// ask; Once moves that page to WebKit with its place in the video and the site's cookies, in its
-    /// pane; the tab's next video goes back to Chromium; with Always the page moves unasked; the Site
-    /// Control Center's row takes it back.
-    @MainActor
-    private static func protectedVideoCase() async {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let observer = Observer()
-        manager.delegate = observer
-        let film = "https://www.youtube.com/watch?v=film1"
-        let tab = store.createTab(url: film).id
-        let other = store.createTab(url: "https://example.test/b").id
-        manager.show([tab, other], focused: other, focus: false)
-        func answer(_ value: String) -> String { #"{"result":{"type":"string","value":"\#(value)"}}"# }
-        func pending(_ browser: CraBrowser, _ method: String) -> Int { browser.replies.filter { $0.method == method }.count }
-        let sites = PageEngines.sites
-
-        // Only a mixed site's Chromium page is asked to tell when it wants Widevine; an ordinary
-        // site's is only watched for Widevine that fails (widevineFailureCase).
-        let plain = manager.runtime(for: other)!.browser
-        plain.navigate(to: "https://example.test/c")
-        expect(pending(plain, "cra:Runtime.evaluate") == 1 && !plain.lastIsolatedParams.contains("drmNext") && plain.lastIsolatedParams.contains("drmFailNext"),
-               "an ordinary site's page isn't asked about Widevine, only watched for Widevine that fails")
-        let chromium = manager.runtime(for: tab)!.browser
-        expect(!(chromium is WebKitBrowser), "a mixed site's page opens in Chromium")
-        chromium.navigate(to: film)
-        expect(pending(chromium, "cra:Runtime.evaluate") == 1 && chromium.lastIsolatedParams.contains("drmNext"),
-               "a mixed site's page is asked to tell when it wants Widevine, and left waiting")
-
-        // It asks: the window is told, and the page is asked for its next request.
-        observer.protectedVideoPrompts = []
-        chromium.reply(to: "cra:Runtime.evaluate", with: answer(film))
-        await drainMainQueue()
-        expect(observer.protectedVideoPrompts == [tab], "the window is told a prompt is due")
-        expect(PageEngines.videoPages.prompt(tab: tab, url: film, incognito: false, sites: sites)?.choices == [.once, .always], "Once and Always")
-        expect(pending(chromium, "cra:Runtime.evaluate") == 1, "the page is asked for the request after this one")
-        expect(manager.runtime(for: tab)?.browser === chromium, "nothing moves before the answer")
-
-        // Once: its place in the video and the site's cookies go along, and the pane keeps its place.
-        chromium.reply(to: "cra:Runtime.evaluate", with: answer(""))  // the waiting ask, taken over
-        manager.switchToSafariEngine(tab, how: .once)
-        manager.switchToSafariEngine(tab, how: .once)
-        expect(pending(chromium, "cra:Runtime.evaluate") == 1 && pending(chromium, "Network.getAllCookies") == 1, "asked once for its time and its cookies")
-        chromium.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"number","value":754.6}}"#)
-        chromium.reply(to: "Network.getAllCookies", with: #"{"cookies":[{"name":"SID","value":"s","domain":".youtube.com","path":"/","expires":-1,"session":true},{"name":"SID","value":"g","domain":".google.com","path":"/","expires":-1,"session":true},{"name":"bank","value":"b","domain":".bank.example","path":"/","expires":-1,"session":true}]}"#)
-        await drainMainQueue()
-        let moved = manager.runtime(for: tab)?.browser
-        expect(moved is WebKitBrowser && moved?.currentURL == film + "&t=754s", "Once opens the page in WebKit at its address and time")
-        expect(WebKitStores.added.last?.cookies.map(\.domain) == [".youtube.com"] && WebKitStores.added.last?.incognito == false,
-               "the site's own cookies are copied to the profile's WebKit store, not Google's or any other site's")
-        expect(chromium.closeRequested && manager.visibleTabIDs == [tab, other] && manager.visibleTabID == other, "the split keeps its panes, order and focus")
-        expect(PageEngines.choices.protectedVideos.isEmpty, "Once keeps nothing for the site")
-        chromium.finishClose()
-
-        // The same video and the sign-in stay; an address typed for the same video stays too.
-        moved!.navigate(to: film + "&t=800s")
-        moved!.navigate(to: "https://accounts.google.com/ServiceLogin?service=youtube")
-        await drainMainQueue()
-        expect(manager.runtime(for: tab)?.browser === moved, "the switched page stays in WebKit for its video and the sign-in")
-        expect(!manager.browser(moved!, handsOffNavigationToURL: film, method: "GET"), "its own address typed again stays in WebKit")
-
-        // The next video (YouTube changes the address without a navigation): back to Chromium, in its pane.
-        moved!.navigate(to: "https://www.youtube.com/watch?v=cat")
-        expect(manager.runtime(for: tab)?.browser === moved, "the page moves a turn later, not inside WebKit's callback")
-        await drainMainQueue()
-        let back = manager.runtime(for: tab)!.browser
-        expect(!(back is WebKitBrowser) && back.currentURL == "https://www.youtube.com/watch?v=cat", "another video is Chromium's again")
-        expect(PageEngines.videoPages.switched[tab] == nil && manager.visibleTabIDs == [tab, other], "the switch was that page's only")
-
-        // Always, kept for the site: the next page that asks moves without a prompt.
-        let youTube = sites.mixedSite(for: film)!
-        PageEngines.switchProtectedVideos(true, on: youTube)
-        back.navigate(to: film)
-        observer.protectedVideoPrompts = []
-        back.reply(to: "cra:Runtime.evaluate", with: answer(film))
-        await drainMainQueue()
-        expect(PageEngines.videoPages.prompt(tab: tab, url: film, incognito: false, sites: sites) == nil, "with Always there is no prompt")
-        back.reply(to: "cra:Runtime.evaluate", with: answer(""))
-        back.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"number","value":-1}}"#)
-        back.fail("Network.getAllCookies", with: "no cookies today")
-        await drainMainQueue()
-        let always = manager.runtime(for: tab)?.browser
-        expect(always is WebKitBrowser && always?.currentURL == film, "with Always the page moves by itself, even when its cookies can't be copied")
-        expect(PageEngines.videoPages.switched[tab]?.how == .always, "it is a page switched for the site's Always")
-
-        // The row turned off on the switched page: back to Chromium, and that page isn't asked about again.
-        PageEngines.switchProtectedVideos(false, on: youTube)
-        manager.returnToChromium(tab)
-        always!.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"number","value":90}}"#)
-        await drainMainQueue()
-        let returned = manager.runtime(for: tab)!.browser
-        expect(!(returned is WebKitBrowser) && returned.currentURL == film + "&t=90s", "turned off, the page is Chromium's again, at its time")
-        returned.navigate(to: film + "&t=90s")
-        returned.reply(to: "cra:Runtime.evaluate", with: answer(film))
-        await drainMainQueue()
-        expect(PageEngines.videoPages.prompt(tab: tab, url: film, incognito: false, sites: sites) == nil && manager.runtime(for: tab)?.browser === returned,
-               "a page taken back isn't asked about again")
-        expect(PageEngines.choices.protectedVideos.isEmpty, "nothing is left of the choice")
-        manager.closeAll()
-    }
-
-    // promise: #1424
-    @MainActor
-    private static func closedVideoStateCase() {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let film = "https://www.youtube.com/watch?v=film"
-        let archived = store.createTab(url: film).id
-        let kept = store.createTab(url: film).id
-        for id in [archived, kept] {
-            manager.show(id, focus: false)
-            _ = PageEngines.videoPages.switching(tab: id, url: film, how: .once, sites: PageEngines.sites)
-            manager.unload(id)
-        }
-        store.items[archived] = nil
-        manager.pruneMissingTabs()
-        expect(PageEngines.videoPages.switched[archived] == nil && PageEngines.videoPages.switched[kept] != nil,
-               "archiving after unload forgets the video's engine choice while a surviving tab keeps its choice")
-        PageEngines.videoPages.forget(tab: kept)
-    }
-
     // promise: #2 #4
     /// A tab open in another window moves its page over without reloading it (#2), and back to the
     /// first window when that one is used again (#4): the same runtime, its views reattached.
@@ -1741,11 +1262,9 @@ enum BrowserManagerLifecycleTests {
         let rt = manager.ensureRuntime(for: id)!
         rt.browser.isLoading = true
         manager.show(id, focus: false)
-        let probe = rt.probeWork
-        expect(rt.snapshotWork == nil && probe != nil, "a page shown while loading gets no thumbnail yet, and a pending probe")
+        expect(rt.snapshotWork == nil, "a page shown while loading gets no thumbnail yet")
         rt.browser.setLoading(false)
         expect(rt.snapshotWork != nil, "its thumbnail is taken once it has loaded")
-        expect(probe?.isCancelled == true && rt.probeWork != nil && rt.probeWork !== probe, "its probe moves to after the load")
         manager.unload(id)
         expect(rt.probeWork == nil && rt.snapshotWork == nil, "unloading drops the pending probe")
         manager.closeAll()
@@ -2006,8 +1525,8 @@ enum BrowserManagerLifecycleTests {
         for (n, rt) in runtimes.dropLast().enumerated() { rt.hiddenAt = Date(timeIntervalSince1970: Double(n)) }
         manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
         let probed = runtimes.map { $0.browser.replies.contains { $0.method == isolatedProbe } }
-        expect(probed == [true, true, true] + Array(repeating: false, count: 10),
-               "the visible tab and the 9 hidden most recently stay awake; only older pages are asked")
+        expect(probed == Array(repeating: true, count: 8) + Array(repeating: false, count: 5),
+               "the visible tab and the 4 hidden most recently stay awake; only older pages are asked")
         manager.closeAll()
     }
 
@@ -2059,11 +1578,12 @@ enum BrowserManagerLifecycleTests {
         for (n, rt) in runtimes.dropLast().enumerated() { rt.hiddenAt = Date(timeIntervalSince1970: Double(n)) }
         let votes = { runtimes.map { rt in rt.browser.replies.filter { $0.method == "Cra.setFreezingVote" }.count } }
         manager.freezeIdleTabs(hiddenLongerThan: 60)
-        expect(votes() == [1, 1] + Array(repeating: 0, count: 10) && runtimes[0].freezeVoted && !runtimes[2].freezeVoted,
-               "only pages beyond the 10 tabs used last are voted to freeze")
+        expect(votes() == Array(repeating: 1, count: 7) + Array(repeating: 0, count: 5) && runtimes[0].freezeVoted
+               && runtimes[6].freezeVoted && !runtimes[7].freezeVoted,
+               "only pages beyond the 5 tabs used last are voted to freeze")
         expect(runtimes[0].browser.lastParams.contains("true") || runtimes[1].browser.lastParams.contains("true"), "the vote says true")
         manager.freezeIdleTabs(hiddenLongerThan: 60)
-        expect(votes() == [1, 1] + Array(repeating: 0, count: 10), "a vote already cast is not sent again")
+        expect(votes() == Array(repeating: 1, count: 7) + Array(repeating: 0, count: 5), "a vote already cast is not sent again")
         manager.show(ids[0], focus: false)
         expect(!runtimes[0].freezeVoted && votes()[0] == 2 && runtimes[0].browser.lastParams.contains("false"),
                "showing a frozen tab drops its vote")
@@ -2327,21 +1847,23 @@ enum BrowserManagerLifecycleTests {
     @MainActor
     private static func pageHistoryUnchangedCase() {
         let id = UUID()
-        var writes = 0
-        Perf.attach { fact in if case .count(.fileSaved, let key, _, _) = fact, key == "\(id.uuidString).json" { writes += 1 } }
-        defer {
-            Perf.attach(nil)
-            try? FileManager.default.removeItem(at: AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json"))
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        // The file is removed after each save: one that comes back was written again.
+        func written() -> Bool {
+            defer { try? FileManager.default.removeItem(at: file) }
+            return FileManager.default.fileExists(atPath: file.path)
         }
+        defer { try? FileManager.default.removeItem(at: file) }
         let pages = PageHistoryStore()
         var history = PageHistory(engine: .chromium, url: "https://example.test/", state: Data("list".utf8), savedAt: Date())
         pages.save(history, for: id, now: true)
+        expect(written(), "the first list is written")
         history.savedAt += 5
         pages.save(history, for: id, now: true)
-        expect(writes == 1, "the same list saved again writes nothing (\(writes) writes)")
+        expect(!written(), "the same list saved again writes nothing")
         history.index = 1
         pages.save(history, for: id, now: true)
-        expect(writes == 2, "a list that changed is written")
+        expect(written(), "a list that changed is written")
     }
 
     // promise: #214
@@ -2407,48 +1929,6 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
-    // promise: #214
-    /// What the recorder says about tab sleeping (#214): a candidate passed over counts once per
-    /// reason (the first that holds, TabSleepPolicy.hold), and a page refusing again after the
-    /// back-off counts as a retry of the same page, not as another page.
-    @MainActor
-    private static func sleepCountsCase() async {
-        var facts: [(PerfCounter, String)] = []
-        Perf.attach { fact in if case .count(let c, let key, _, _) = fact { facts.append((c, key)) } }
-        defer { Perf.attach(nil) }
-        facts = []  // what earlier cases left in the recorder's start-up buffer
-        func counted(_ c: PerfCounter) -> [String] { facts.filter { $0.0 == c }.map(\.1) }
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        manager.protectedRecentTabs = 0
-
-        let loadingID = store.createTab(url: "https://example.test/loading").id
-        let loading = manager.ensureRuntime(for: loadingID)!
-        loading.hiddenAt = Date.distantPast
-        loading.browser.setLoading(true)
-        for _ in 0..<3 { manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60)) }
-        expect(counted(.sleepSkip) == ["loading"] && !loading.browser.replies.contains { $0.method == isolatedProbe },
-               "a loading page passed over three times counts once, as loading")
-        loading.browser.setLoading(false)
-        loading.browser.hasDevTools = true
-        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
-        expect(counted(.sleepSkip) == ["loading", "devTools"], "a new reason counts again")
-        loading.browser.hasDevTools = false
-        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
-        expect(loading.browser.replies.contains { $0.method == isolatedProbe }, "with nothing holding it the page is asked")
-        loading.browser.reply(to: isolatedProbe, with: #"{"result":{"type":"string","value":"typed"}}"#)
-        await drainMainQueue()
-        for _ in 0..<2 {
-            loading.sleepProbeAfter = Date.distantPast
-            manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
-            loading.browser.reply(to: isolatedProbe, with: #"{"result":{"type":"string","value":"typed"}}"#)
-            await drainMainQueue()
-        }
-        expect(counted(.sleepRefusal) == ["typed"] && counted(.sleepRetry) == ["typed", "typed"],
-               "one page refusing three times is one refusal and two retries")
-        manager.closeAll()
-    }
-
     // promise: #153
     /// "Force tabs out of memory after:" below Arc's 4 hours closes the 10 tabs used last too;
     /// 4 hours and more keep them (#153).
@@ -2494,7 +1974,7 @@ enum BrowserManagerLifecycleTests {
 
     /// A tab's audible state, as its row's speaker reads it, holds 2 s after the page goes quiet, as Chrome's tab
     /// speaker does. The engine says a page's sound as it is, so a video of someone talking blinked the speaker
-    /// on and off with every pause. A WebKit page holds its own 2 s and gets no more.
+    /// on and off with every pause.
     @MainActor
     private static func speakerHoldsQuietGapsCase() {
         let clock = ManualScheduler()
@@ -2527,12 +2007,6 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 0.2)
         expect(!runtime.isAudible && observer.updatedTabs == [id], "quiet for 2 s it no longer is, and the window hears of it")
 
-        let player = store.createTab(url: "https://open.spotify.com/").id
-        let webKit = manager.ensureRuntime(for: player)!
-        expect(webKit.browser is WebKitBrowser, "a DRM service's tab opens in WebKit")
-        sound(webKit, true)
-        sound(webKit, false)
-        expect(!webKit.isAudible, "a WebKit page says it is quiet after its own 2 s: the manager adds none")
         let cef = manager.ensureRuntime(for: store.createTab(url: "https://example.test/cef").id)!
         sound(cef, true)
         sound(cef, false)
@@ -3250,91 +2724,6 @@ enum BrowserManagerLifecycleTests {
         return context.evaluateScript(json["expression"] as? String)?.toString() ?? "no reply"
     }
 
-    /// A service in WebKit whose player made its video with `disablePictureInPicture`, as Netflix's
-    /// does: the sidebar player's Picture in Picture button found no video and did nothing, and a
-    /// WebKit page has no engine request to fall back on (#585). The user's ask takes the video, and
-    /// so does leaving its tab; a Chromium page (where Chromium refuses such a video) leaves it alone.
-    // promise: #585
-    @MainActor
-    private static func webKitPictureInPictureCase() async {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        manager.nowPlaying = NowPlaying()
-        let service = store.createTab(url: "https://www.netflix.com/watch/1").id, plain = store.createTab(url: "https://example.test/video").id
-        let webKit = manager.ensureRuntime(for: service)!.browser, chromium = manager.ensureRuntime(for: plain)!.browser
-        expect(webKit is WebKitBrowser && !(chromium is WebKitBrowser), "the service's page is WebKit's, the other Chromium's")
-        let film = "[{disablePictureInPicture: true, readyState: 4, paused: false, ended: false, muted: false, volume: 1, videoWidth: 1920, "
-            + "getBoundingClientRect: () => ({width: 1280, height: 720})}]"
-
-        manager.performNowPlaying(service, .pictureInPicture)
-        expect(runLook(webKit.lastParams, videos: film) == "video", "the player's button finds a WebKit page's video whose player opted out")
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"video"}}"#)
-        await drainMainQueue()
-        expect(webKit.lastParams.contains(#""userGesture":true"#) && webKit.lastParams.contains("webkitSetPresentationMode"),
-               "and asks it, with WebKit's own presentation mode behind the standard request")
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"ok"}}"#)
-        await drainMainQueue()
-
-        manager.performNowPlaying(service, .pictureInPicture)
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
-        await drainMainQueue()
-        expect(webKit.pictureInPictureRequests == 1, "a WebKit page whose look finds no video goes on to the tab's own request (WebKit's toggle)")
-        manager.performNowPlaying(service, .pictureInPicture)
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"video"}}"#)
-        await drainMainQueue()
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"NotAllowedError: no gesture"}}"#)
-        await drainMainQueue()
-        expect(webKit.pictureInPictureRequests == 2, "and so does one that turns the page's request down")
-
-        manager.performNowPlaying(plain, .pictureInPicture)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "a Chromium page's opted-out video isn't asked: Chromium would refuse")
-        chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
-        await drainMainQueue()
-        expect(chromium.pictureInPictureRequests == 1, "a Chromium page with no video of its own still gets the request in its frames")
-
-        store.settings.autoPictureInPicture = true
-        manager.show(service, focus: false)
-        manager.show(plain, focus: false)
-        expect(webKit.lastParams.contains("})(true, false)") && runLook(webKit.lastParams, videos: film) == "video",
-               "leaving the tab finds the WebKit page's video whose player opted out")
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"video"}}"#)
-        await drainMainQueue()
-        expect(webKit.lastParams.contains("})(true, true)") && webKit.lastParams.contains(#""userGesture":true"#), "and asks it for Picture in Picture")
-        webKit.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"ok"}}"#)
-        await drainMainQueue()
-        manager.show(plain, focus: false)
-        manager.show(service, focus: false)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "leaving a Chromium tab leaves its opted-out video where it is")
-        chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
-        await drainMainQueue()
-        store.settings.autoPictureInPicture = false
-        manager.closeAll()
-    }
-
-    /// A WebKit page's video is in the system's Picture in Picture window. Its back-to-tab button
-    /// did nothing, because WebKit asks for the page to be shown first and its tab stayed hidden.
-    /// WebKit says when the button is pressed, and the tab is selected as Back to Tab on Cra's own
-    /// window selects a Chromium page's (#585). WebKit moves the video itself.
-    // promise: #585
-    @MainActor
-    private static func webKitPictureInPictureBackToTabCase() {
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.prohibited)
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let service = store.createTab(url: "https://www.netflix.com/watch/1").id, other = store.createTab(url: "https://example.test/other").id
-        let webKit = manager.ensureRuntime(for: service)!.browser
-        manager.show(service, focus: false)
-        manager.show(other, focus: false)
-        webKit.isInPictureInPicture = true
-        manager.browser(webKit, didChangePictureInPicture: true)
-        let before = store.selections
-        (manager as WebKitPageDelegate).webKitPageReturnsFromPictureInPicture(webKit)
-        expect(store.selections == before + [service], "the system window's back to tab selects the WebKit page's tab")
-        expect(webKit.isInPictureInPicture, "and leaves moving the video to WebKit, which is doing it")
-        manager.closeAll()
-    }
-
     /// Leaving a video tab (Arc's automatic Picture in Picture) asks the page through the protocol as
     /// a user gesture, for an audible playing video only. The key press the page path lends the page
     /// raced the tab going hidden, so PiP sometimes never opened (X report, 2 Nov 2026). Only a page
@@ -3836,8 +3225,8 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #1188
-    /// Pause on the card of a page that plays outside the document (#1188): Spotify (a WebKit page)
-    /// and SoundCloud play from an element they never add to it, and set no media session state, so
+    /// Pause on the card of a page that plays outside the document (#1188): SoundCloud plays from an
+    /// element it never adds to it, and set no media session state, so
     /// the playing card decides and Pause pauses. Before, the page read as paused and Pause played
     /// it again. A page whose media session says it is paused is played, whatever the card shows.
     @MainActor
@@ -3846,15 +3235,13 @@ enum BrowserManagerLifecycleTests {
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let np = NowPlaying()
         manager.nowPlaying = np
-        let spotify = store.createTab(url: "https://open.spotify.com/").id
         let cloud = store.createTab(url: "https://soundcloud.example.test/").id
         let other = store.createTab(url: "https://example.test/other").id
         manager.show(other, focus: false)
-        let rs = manager.ensureRuntime(for: spotify)!, rc = manager.ensureRuntime(for: cloud)!
-        expect(rs.browser is WebKitBrowser && !(rc.browser is WebKitBrowser), "Spotify plays in WebKit, the other page in Chromium")
+        let rc = manager.ensureRuntime(for: cloud)!
         let world = "\(PageScript.world):Runtime.evaluate", state = "navigator.mediaSession.playbackState"
         func answer(_ s: String) -> String { #"{"result":{"type":"string","value":"\#(s)"}}"# }
-        for rt in [rs, rc] {
+        for rt in [rc] {
             rt.browser.isAudible = true
             manager.browser(rt.browser, didChangeSoundPlaying: true)
             manager.browser(rt.browser, didChangeAudible: true)
@@ -3864,25 +3251,8 @@ enum BrowserManagerLifecycleTests {
             while rt.browser.hasPending(world) { rt.browser.reply(to: world, with: nil) }
         }
         await drainMainQueue()
-        expect(np.entries.map(\.id) == [spotify, cloud] && np.entries.allSatisfy(\.playing), "both cards play")
-        rs.browser.replies.removeAll()
+        expect(np.entries.map(\.id) == [cloud] && np.entries.allSatisfy(\.playing), "the card plays")
         rc.browser.replies.removeAll()
-
-        manager.performNowPlaying(spotify, .togglePlayback)
-        expect(rs.browser.lastIsolatedParams.contains(state), "Pause first reads the WebKit page's session and elements")
-        rs.browser.reply(to: world, with: answer("none paused"))
-        await drainMainQueue()
-        expect(rs.browser.lastIsolatedParams.contains(#"(\"pause\")"#), "a page with only a paused clip in it is paused, through its handler")
-        rs.browser.reply(to: world, with: answer("paused"))
-        await drainMainQueue()
-        expect(np.entries.first { $0.id == spotify }?.playing == false, "the Spotify card shows paused")
-
-        manager.performNowPlaying(spotify, .togglePlayback)
-        rs.browser.reply(to: world, with: answer("none paused"))
-        await drainMainQueue()
-        expect(rs.browser.lastIsolatedParams.contains(#"(\"play\")"#), "pressed again, it plays")
-        rs.browser.reply(to: world, with: answer("playing"))
-        await drainMainQueue()
 
         manager.performNowPlaying(cloud, .togglePlayback)
         expect(rc.browser.lastIsolatedParams.contains(state), "Pause first reads the Chromium page's session and elements")
@@ -4119,22 +3489,6 @@ enum BrowserManagerLifecycleTests {
                "PiP started after a tab stayed visible in Home and then moved to Work returns to Home")
         manager.browser(rv.browser, didChangePictureInPicture: false)
 
-        // 5. WebKit Picture in Picture Back to Tab also returns to the origin space and raises the window.
-        let service = store.createTab(url: "https://www.netflix.com/watch/843").id
-        let webKitRuntime = manager.ensureRuntime(for: service)!
-        let webKit = webKitRuntime.browser
-        store.focusedSpace = entertainment
-        manager.show(service, focus: false)
-        webKit.isInPictureInPicture = true
-        manager.browser(webKit, didChangePictureInPicture: true)
-        store.focusedSpace = work
-        manager.show([workTab], focused: workTab, focus: false, autoPictureInPicture: false)
-        hostWindow.orderOut(nil)
-        (manager as WebKitPageDelegate).webKitPageReturnsFromPictureInPicture(webKit)
-        expect(store.selections.last == service && store.selectedSpaces.last == entertainment
-               && webKit.isInPictureInPicture && hostWindow.isVisible,
-               "WebKit Back to Tab returns to the origin space, raises the window and lets WebKit move the video")
-        manager.browser(webKit, didChangePictureInPicture: false)
         manager.closeAll()
     }
 
@@ -4862,8 +4216,8 @@ private final class Observer: BrowserManagerDelegate {
     var updatedTabs: [UUID] = []
     func browserManagerDidUpdate(_ tabID: UUID) { updatedTabs.append(tabID) }
     func browserManager(statusMessage: String, tabID: UUID?) {}
-    var findStates: [AskOnPage.FindState] = []
-    func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
+    var findStates: [PageFind.State] = []
+    func browserManager(findState state: PageFind.State) { findStates.append(state) }
     var findActions: [CraFindAction] = []
     func browserManager(findAction action: CraFindAction) { findActions.append(action) }
     func browserManager(download: CraDownloadInfo) { onDownload?(download) }

@@ -216,34 +216,24 @@ enum ExtensionStoreMigrationTests {
         bundled = bundled.resolvingSymlinksInPath()
         let id = ExtensionStore.chromiumID(key: nil, folder: bundled)
 
-        AppPaths.supportDir = root.appendingPathComponent("app-bundled-import", isDirectory: true)
-        CraCEFRuntime.settingsByProfile = [:]
-        try ExtensionStore.importExtension(ImportableExtension(id: id, name: "StopTheMadness Pro", version: "28.2", folder: bundled,
-                                                               isEnabled: true, icon: nil), profiles: nil)
-        check(ExtensionStore.loadList().paths == [bundled.path], "an imported extension an app ships loads from the app's folder")
-        let store = ExtensionStore()
-        check(store.entries.map(\.extensionID) == [id], "Cra knows it by the ID Chromium gives the app's folder")
-        try manifest(bundled, version: "28.3")
-        store.reload()
-        check(store.entries.map(\.version) == ["28.3"], "an update of the app updates the extension Cra loads")
-        try ExtensionStore.importExtension(ImportableExtension(id: id, name: "StopTheMadness Pro", version: "28.3", folder: bundled,
-                                                               isEnabled: true, icon: nil), profiles: nil)
-        check(ExtensionStore.loadList().paths == [bundled.path], "imported again, it still loads from the app's folder")
-        if let entry = store.entries.first { store.remove(entry) }
-        check(ExtensionStore.loadList().paths.isEmpty, "removed in Settings, it no longer loads")
-        check(fm.fileExists(atPath: bundled.appendingPathComponent("manifest.json").path), "removing it leaves the app's folder alone")
-
         AppPaths.supportDir = root.appendingPathComponent("app-bundled-add", isDirectory: true)
+        CraCEFRuntime.settingsByProfile = [:]
         let added = ExtensionStore()
         try added.add(folder: bundled)
-        check(ExtensionStore.loadList().paths == [bundled.path], "Add Unpacked Extension… links a folder in an app's bundle too")
+        check(ExtensionStore.loadList().paths == [bundled.path], "Add Unpacked Extension… links a folder in an app's bundle")
         check(added.entries.map(\.extensionID) == [id], "added, it has the app's folder's ID")
+        try manifest(bundled, version: "28.3")
+        added.reload()
+        check(added.entries.map(\.version) == ["28.3"], "an update of the app updates the extension Cra loads")
         let own = root.appendingPathComponent("code/my-extension", isDirectory: true)
         try manifest(own, version: "1.0")
         try added.add(folder: own)
         let copy = ExtensionStore.directory.appendingPathComponent("my-extension", isDirectory: true)
         check(Set(ExtensionStore.loadList().paths) == [copy.path, bundled.path], "a folder of one's own is still copied in (#299)")
         check((try? fm.destinationOfSymbolicLink(atPath: copy.path)) == nil, "the copy of one's own folder is a folder, not a link")
+        if let entry = added.entries.first(where: { $0.extensionID == id }) { added.remove(entry) }
+        check(ExtensionStore.loadList().paths == [copy.path], "removed in Settings, the app's extension no longer loads")
+        check(fm.fileExists(atPath: bundled.appendingPathComponent("manifest.json").path), "removing it leaves the app's folder alone")
     }
 
     // promise: #938
@@ -307,31 +297,6 @@ enum ExtensionStoreMigrationTests {
         CraCEFRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject: live), as: UTF8.self)
         store.reload()
         check(names("Default", true) == ["ublock", "proton-pass"], "switching Allow in Incognito on lists it in incognito")
-    }
-
-    // promise: #757
-    /// Arc's pinned extensions seed Cra's toolbar only once the person imported from Arc: before
-    /// that, Cra reads nothing in Arc's folder (macOS showed "Data Access Blocked" on first launch).
-    static func pinnedComeOnlyFromAnImportedBrowser() throws {
-        for imported in [false, true] {
-            try run("pinned-from-arc-\(imported)") { install in
-                try install.installStoreCopy()
-                try install.writeSettings(install.settings())
-                let arcProfile = ImportSource.arc.dataDir.appendingPathComponent("Default", isDirectory: true)
-                try FileManager.default.createDirectory(at: arcProfile, withIntermediateDirectories: true)
-                try JSONSerialization.data(withJSONObject: ["extensions": ["pinned_extensions": [install.id]]])
-                    .write(to: arcProfile.appendingPathComponent("Preferences"))
-                if imported { try Data(#"["arc"]"#.utf8).write(to: AppPaths.file("imported-browsers.json")) }
-                let pinned = ExtensionStore().pinnedIDs(inProfile: "Default")
-                if imported {
-                    check(pinned == [install.id], "after importing from Arc, Arc's pinned extensions seed the toolbar")
-                } else {
-                    check(pinned.isEmpty, "without an import from Arc, Cra must not read Arc's pinned extensions (#757)")
-                    check(!FileManager.default.fileExists(atPath: AppPaths.file("pinned-extensions.json").path),
-                          "nothing is taken over, so nothing is saved")
-                }
-            }
-        }
     }
 
     /// Shared extensions (discussion #595): what Settings' Share, profile checkmarks and Remove do to each profile.
@@ -448,7 +413,6 @@ enum ExtensionStoreMigrationTests {
         try sharedExtensions()
         try removedCopiesStayRemoved()
         try removedCopyWithEmptyEntry()
-        try pinnedComeOnlyFromAnImportedBrowser()
 
         try run("live-reload") { install in
             try install.installStoreCopy()

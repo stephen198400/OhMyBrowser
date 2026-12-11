@@ -3,7 +3,6 @@ import SwiftUI
 
 /// Callbacks the panes hand back to the app.
 struct SettingsActions {
-    var importData: () -> Void = {}
     var openURL: (String) -> Void = { _ in }
     /// A page in a space on that profile (nil is Default), e.g. its chrome://settings/languages.
     var openProfilePage: (String, UUID?) -> Void = { _, _ in }

@@ -116,12 +116,15 @@ Removed in the second pass (11 Dec 2026):
 - Reader, Capture and the screenshot editor, Portrait capture, screenshot feed, Library ▸ Media
   (the Library opens on Easels).
 - Handoff, AppleScript (`Cra.sdef`), iPhone pinned-tab sync (`PhonePins`), ChatGPT in the
-  command bar, Arc theme import, bookmark import (`BookmarkImport`). The `importData` action
-  (OhMyBrowser ▸ Import Bookmarks…, Settings ▸ Advanced ▸ Import…) is still listed but does nothing.
-- Dock tile plug-in, Ionicons glyphs.
+  command bar, Arc theme import, bookmark import (`BookmarkImport`), with its `importData` action and
+  Connect an Agent… (`connectAgent`).
+- Dock tile plug-in. (Ionicons stays in `resources/fonts`: folder icons saved earlier draw with it.)
 - The CEF engine build path (`CRA_ENGINE=cef`, `CraCEF.mm`, `CraHelper`): Chrome's framework
   is the only engine.
-- The `from://debug` harness files (`AppDelegate+DebugURL*`, `TestScreen`).
+- The `from://debug` harness files (`AppDelegate+DebugURL*`, `TestScreen`) and the performance
+  recorder. **`scripts/scenario.sh` can't run any scenario now**: every run expects `perf.json` and
+  quits through `from://debug`. The scenarios stay in `Tests/Scenarios` (those of removed features
+  are deleted); bring the harness back before relying on them.
 
 ## Data and promises
 
@@ -142,8 +145,17 @@ Removed in the second pass (11 Dec 2026):
   #1293, #1295, #1330, #1361, #1362, #1393, #1399, #1424, #1447, and crash-perf-counter-overflow,
   crash-watchdog-cpu-clock-back, crash-webkit-tab-closed-entering-fullscreen. Changed with removed menus and pages: #279 (File menu without capture), #942
   (incognito Library is Easels only), #1172.
-- Scenarios and harness tests for removed features (`agent-*`, `mcp-*`, MCP test scripts) are
-  still in `Tests/` and fail; delete them when next touching tests.
+- Contract tests, scenarios, fixtures and release-checklist lines of removed features are
+  deleted; the tests of kept features follow the new tab sleep, thumbnail and favicon behaviour
+  (#136, #843, #1188, #1328, #1374, #1383, #1425 changed on purpose).
+
+## Merge breakage found and fixed
+
+- `SidebarStore.updateTab` lost `it.data = .tab(t)` in the 0.1.70 merge, so tab titles and
+  addresses were never stored or saved; restored, with the fork's coalesced save.
+- `putBackClosed` lost upstream's #1129 fix (a tab restored without selecting it outlives the
+  next archive pass); restored.
+- Check both after every merge: `scripts/test-store.sh`.
 
 ## Merging upstream: what to do with each kind of change
 
@@ -161,5 +173,6 @@ After the merge:
 2. `scripts/promises.py` (a failing locked test means the merge broke shipped behaviour,
    unless it belongs to a removed feature)
 3. `swift test --package-path Packages/CraCore --filter <the areas the merge touched>`
-4. `scripts/build.sh`, then the scenarios for the areas the merge touched
+4. `scripts/build.sh` and `Tests/smoke-launch.sh build/OhMyBrowser.app` (scenarios can't run
+   until the harness is back, see above), plus the `scripts/test-<area>.sh` of the areas touched
 5. Update the baseline table at the top of this file.

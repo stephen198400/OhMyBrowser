@@ -10,7 +10,6 @@ source scripts/harness-cracore.sh
 jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" Sources/Cra/UI/Easel/EaselCanvasView.swift Sources/Cra/UI/Easel/EaselCards.swift \
-  Sources/Cra/UI/Windows/CaptureEditing.swift Sources/Cra/UI/Windows/CaptureEditor.swift \
   Tests/EaselCanvasSupport/AppServices.swift Tests/EaselCanvasTests.swift -o "$TEST_DIR/easel-tests"
 "$TEST_DIR/easel-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/easel-tests" "$CRA_TEST_KEEP/"

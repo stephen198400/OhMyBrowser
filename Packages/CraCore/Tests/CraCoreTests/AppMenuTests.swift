@@ -2,9 +2,8 @@ import CraCore
 import Testing
 
 struct AppMenuTests {
-    @Test func importAndUpdatesKeepTheirSection() {
+    @Test func updatesKeepTheirSection() {
         #expect(AppMenu.sections.count == 2)
-        #expect(AppMenu.sections[1].first == "importData")
-        #expect(AppMenu.sections[1].last == "checkForUpdates")
+        #expect(AppMenu.sections[1] == ["checkForUpdates"])
     }
 }

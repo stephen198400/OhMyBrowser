@@ -342,3 +342,8 @@ final class WebKitBrowser: CraBrowser {
 enum SiteSearch {
     static func finder(for page: URL) -> String? { nil }
 }
+
+/// The engine Cra runs on (Sources/Cra/App/EngineFramework.swift): the Chromium engine here.
+enum EngineFramework {
+    static let isChromiumEngine = true
+}
